@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
@@ -210,16 +210,53 @@ class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlas
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: const Icon(Icons.remove),
+          _FallbackStepButton(
+            glyph: '\u2212',
+            color: widget.color,
             onPressed: widget.enabled && widget.value > widget.min ? () => widget.onChanged((widget.value - widget.step).clamp(widget.min, widget.max)) : null,
           ),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(widget.value.toStringAsFixed(widget.step < 1 ? 1 : 0))),
-          IconButton(
-            icon: const Icon(Icons.add),
+          _FallbackStepButton(
+            glyph: '+',
+            color: widget.color,
             onPressed: widget.enabled && widget.value < widget.max ? () => widget.onChanged((widget.value + widget.step).clamp(widget.min, widget.max)) : null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Widgets-layer stand-in for a Material `IconButton`, used by the non-native
+/// fallback so the package does not depend on `package:flutter/material.dart`.
+/// Keeps the 48x48 minimum hit target and dims when disabled.
+class _FallbackStepButton extends StatelessWidget {
+  const _FallbackStepButton({required this.glyph, required this.onPressed, this.color});
+
+  final String glyph;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    final base = color ?? IconTheme.of(context).color ?? const Color(0xFF000000);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: glyph == '+' ? 'Increment' : 'Decrement',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Center(
+            child: Text(
+              glyph,
+              style: TextStyle(fontSize: 24, height: 1, color: enabled ? base : base.withValues(alpha: 0.38)),
+            ),
+          ),
+        ),
       ),
     );
   }

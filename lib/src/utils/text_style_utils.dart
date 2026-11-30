@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 /// Converts a Flutter [TextStyle] to a map that can be passed as a native
 /// channel creation parameter (or creation params sub-map).

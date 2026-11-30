@@ -2,7 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+// The tab bar mirrors the app's Material theme brightness (`Theme.of`), which
+// has no widgets-layer equivalent. Flutter 3.47 deprecated this import in
+// favour of `package:material_ui`, but that package requires Flutter >= 3.47
+// and this plugin still supports >= 3.41. Keep the single import until the
+// minimum Flutter version is raised.
+// TODO: migrate to package:material_ui once the minimum Flutter is >= 3.47.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'shares/liquid_glass_icon.dart';

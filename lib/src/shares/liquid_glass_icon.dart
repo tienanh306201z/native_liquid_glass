@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -66,8 +66,28 @@ class NativeLiquidGlassIcon {
   Widget fallbackIcon({double? size, Color? color}) {
     switch (_type) {
       case _IconSourceType.sfSymbol:
-        // SF Symbols don't render on non-iOS; use a generic placeholder.
-        return Icon(Icons.circle_outlined, size: size, color: color);
+        // SF Symbols don't render off iOS 26+; draw a neutral outlined circle
+        // with the ambient IconTheme so the slot keeps its size.
+        return Builder(
+          builder: (context) {
+            final iconTheme = IconTheme.of(context);
+            final side = size ?? iconTheme.size ?? 24.0;
+            final stroke = color ?? iconTheme.color ?? const Color(0xFF000000);
+            return SizedBox.square(
+              dimension: side,
+              child: Center(
+                child: Container(
+                  width: side * 20 / 24,
+                  height: side * 20 / 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: stroke, width: side / 12),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
       case _IconSourceType.iconData:
         return Icon(iconDataValue, size: size, color: color);
       case _IconSourceType.asset:
@@ -188,7 +208,7 @@ Future<Uint8List?> _encodeIconDataAsPng(IconData iconData) async {
       textDirection: TextDirection.ltr,
       text: TextSpan(
         text: String.fromCharCode(iconData.codePoint),
-        style: TextStyle(inherit: false, color: Colors.white, fontSize: iconSize, fontFamily: iconData.fontFamily, package: iconData.fontPackage),
+        style: TextStyle(inherit: false, color: const Color(0xFFFFFFFF), fontSize: iconSize, fontFamily: iconData.fontFamily, package: iconData.fontPackage),
       ),
     )..layout();
 

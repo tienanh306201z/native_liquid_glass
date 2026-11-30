@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
@@ -44,14 +44,13 @@ class LiquidGlassActivityIndicator extends StatefulWidget {
   }) : assert(size > 0, 'size must be > 0.');
 
   @override
-  State<LiquidGlassActivityIndicator> createState() =>
-      _LiquidGlassActivityIndicatorState();
+  State<LiquidGlassActivityIndicator> createState() => _LiquidGlassActivityIndicatorState();
 }
 
-class _LiquidGlassActivityIndicatorState
-    extends State<LiquidGlassActivityIndicator> with LiquidGlassRouteSuppression {
+class _LiquidGlassActivityIndicatorState extends State<LiquidGlassActivityIndicator> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   bool? _lastAnimating;
   int? _lastColor;
 
@@ -130,12 +129,72 @@ class _LiquidGlassActivityIndicatorState
       height: widget.size,
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: CircularProgressIndicator.adaptive(
-          valueColor: widget.color != null
-              ? AlwaysStoppedAnimation<Color>(widget.color!)
-              : null,
-        ),
+        child: Center(child: _FallbackActivityIndicator(color: widget.color)),
       ),
     );
   }
+}
+
+/// Widgets-layer replica of the iOS activity indicator (the look
+/// `CircularProgressIndicator.adaptive` gave on iOS), used below iOS 26 so the
+/// package does not import `package:flutter/material.dart` or `cupertino.dart`.
+class _FallbackActivityIndicator extends StatefulWidget {
+  const _FallbackActivityIndicator({this.color});
+
+  final Color? color;
+
+  @override
+  State<_FallbackActivityIndicator> createState() => _FallbackActivityIndicatorState();
+}
+
+class _FallbackActivityIndicatorState extends State<_FallbackActivityIndicator> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(seconds: 1))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: 20,
+      child: CustomPaint(
+        painter: _ActivityTicksPainter(position: _controller, color: widget.color ?? const Color(0xFF999999)),
+      ),
+    );
+  }
+}
+
+class _ActivityTicksPainter extends CustomPainter {
+  _ActivityTicksPainter({required this.position, required this.color}) : super(repaint: position);
+
+  static const int _tickCount = 8;
+
+  final Animation<double> position;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.shortestSide / 2;
+    final tick = RRect.fromLTRBXY(-radius / 10, -radius, radius / 10, -radius / 2, radius / 10, radius / 10);
+    final active = (position.value * _tickCount).floor();
+    final paint = Paint();
+
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    for (var i = 0; i < _tickCount; i++) {
+      // The leading tick is opaque; trailing ticks fade out behind it.
+      final age = (active - i) % _tickCount;
+      paint.color = color.withValues(alpha: 1 - age * 0.11);
+      canvas.drawRRect(tick, paint);
+      canvas.rotate(2 * 3.141592653589793 / _tickCount);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ActivityTicksPainter old) => old.position != position || old.color != color;
 }

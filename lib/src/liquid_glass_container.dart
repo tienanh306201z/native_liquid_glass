@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'shares/liquid_glass_config.dart';
@@ -55,8 +55,7 @@ class LiquidGlassContainer extends StatefulWidget {
   State<LiquidGlassContainer> createState() => _LiquidGlassContainerState();
 }
 
-class _LiquidGlassContainerState extends State<LiquidGlassContainer>
-    with LiquidGlassRouteSuppression {
+class _LiquidGlassContainerState extends State<LiquidGlassContainer> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
 
   @override
@@ -80,8 +79,7 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
   LiquidGlassConfig? _cachedCreationParamsConfig;
 
   Map<String, Object?> _creationParams() {
-    if (_cachedCreationParams == null ||
-        !identical(_cachedCreationParamsConfig, widget.config)) {
+    if (_cachedCreationParams == null || !identical(_cachedCreationParamsConfig, widget.config)) {
       _cachedCreationParams = widget.config.toCreationParams();
       _cachedCreationParamsConfig = widget.config;
     }
@@ -128,10 +126,7 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
         _lastCustomPathSize != customPathSize ||
         _lastBorderSignature != borderSignature ||
         _lastBackgroundColor != backgroundColor) {
-      await ch.invokeMethod('updateConfig', {
-        ...widget.config.toCreationParams(),
-        'animated': widget.animateChanges,
-      });
+      await ch.invokeMethod('updateConfig', {...widget.config.toCreationParams(), 'animated': widget.animateChanges});
       _lastEffect = effect;
       _lastShape = shape;
       _lastCornerRadius = cornerRadius;

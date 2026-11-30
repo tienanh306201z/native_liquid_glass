@@ -76,18 +76,13 @@ extension SvgPathExtension on String {
   ///
   /// Pass [viewBox] as `Rect.fromLTWH(minX, minY, width, height)` from the
   /// SVG's `viewBox` attribute.
-  List<LiquidGlassPathOp> toLiquidGlassPathScaled({
-    required Rect viewBox,
-    required Size target,
-  }) {
+  List<LiquidGlassPathOp> toLiquidGlassPathScaled({required Rect viewBox, required Size target}) {
     final ops = toLiquidGlassPath();
     final sx = target.width / viewBox.width;
     final sy = target.height / viewBox.height;
     final tx = -viewBox.left;
     final ty = -viewBox.top;
-    return ops
-        .map((op) => _transformOp(op, tx, ty, sx, sy))
-        .toList(growable: false);
+    return ops.map((op) => _transformOp(op, tx, ty, sx, sy)).toList(growable: false);
   }
 }
 
@@ -114,13 +109,7 @@ Path _parseSvgPathData(String svgData) {
 ///
 /// Translation is applied first (to move the viewBox origin to (0,0)),
 /// then scaling.
-LiquidGlassPathOp _transformOp(
-  LiquidGlassPathOp op,
-  double tx,
-  double ty,
-  double sx,
-  double sy,
-) {
+LiquidGlassPathOp _transformOp(LiquidGlassPathOp op, double tx, double ty, double sx, double sy) {
   // Re-encode → re-build because LiquidGlassPathOp's internal classes are private.
   double mapX(Object v) => ((v as double) + tx) * sx;
   double mapY(Object v) => ((v as double) + ty) * sy;
@@ -133,15 +122,15 @@ LiquidGlassPathOp _transformOp(
       return LiquidGlassPathOp.lineTo(mapX(encoded[1]), mapY(encoded[2]));
     case 'cubicTo':
       return LiquidGlassPathOp.cubicTo(
-        mapX(encoded[1]), mapY(encoded[2]),
-        mapX(encoded[3]), mapY(encoded[4]),
-        mapX(encoded[5]), mapY(encoded[6]),
+        mapX(encoded[1]),
+        mapY(encoded[2]),
+        mapX(encoded[3]),
+        mapY(encoded[4]),
+        mapX(encoded[5]),
+        mapY(encoded[6]),
       );
     case 'quadTo':
-      return LiquidGlassPathOp.quadTo(
-        mapX(encoded[1]), mapY(encoded[2]),
-        mapX(encoded[3]), mapY(encoded[4]),
-      );
+      return LiquidGlassPathOp.quadTo(mapX(encoded[1]), mapY(encoded[2]), mapX(encoded[3]), mapY(encoded[4]));
     case 'close':
     default:
       return op;
@@ -158,14 +147,8 @@ class _LiquidGlassPathProxy extends PathProxy {
   void lineTo(double x, double y) => ops.add(LiquidGlassPathOp.lineTo(x, y));
 
   @override
-  void cubicTo(
-    double x1,
-    double y1,
-    double x2,
-    double y2,
-    double x3,
-    double y3,
-  ) => ops.add(LiquidGlassPathOp.cubicTo(x1, y1, x2, y2, x3, y3));
+  void cubicTo(double x1, double y1, double x2, double y2, double x3, double y3) =>
+      ops.add(LiquidGlassPathOp.cubicTo(x1, y1, x2, y2, x3, y3));
 
   @override
   void close() => ops.add(const LiquidGlassPathOp.close());
@@ -181,14 +164,8 @@ class _UiPathProxy extends PathProxy {
   void lineTo(double x, double y) => path.lineTo(x, y);
 
   @override
-  void cubicTo(
-    double x1,
-    double y1,
-    double x2,
-    double y2,
-    double x3,
-    double y3,
-  ) => path.cubicTo(x1, y1, x2, y2, x3, y3);
+  void cubicTo(double x1, double y1, double x2, double y2, double x3, double y3) =>
+      path.cubicTo(x1, y1, x2, y2, x3, y3);
 
   @override
   void close() => path.close();

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'shares/liquid_glass_icon.dart';
@@ -23,8 +23,7 @@ import 'utils/text_style_utils.dart';
 /// the suspected cause of multiple triggers interfering with each other.
 /// Matches every other platform view in this package, which all declare
 /// tap only.
-final Set<Factory<OneSequenceGestureRecognizer>> _menuGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
+final Set<Factory<OneSequenceGestureRecognizer>> _menuGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
   Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
 };
 
@@ -48,7 +47,14 @@ class LiquidGlassMenuItem {
   /// Nested submenu items.
   final List<LiquidGlassMenuItem>? children;
 
-  const LiquidGlassMenuItem({required this.id, required this.title, this.icon, this.isDestructive = false, this.isDisabled = false, this.children});
+  const LiquidGlassMenuItem({
+    required this.id,
+    required this.title,
+    this.icon,
+    this.isDestructive = false,
+    this.isDisabled = false,
+    this.children,
+  });
 
   Map<String, Object?> toMap() {
     return <String, Object?>{
@@ -145,7 +151,8 @@ class LiquidGlassMenu extends StatefulWidget {
 
 class _LiquidGlassMenuState extends State<LiquidGlassMenu> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   int? _lastItemsHash;
   int? _lastColor;
   double? _nativeWidth;

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
@@ -92,7 +92,8 @@ class LiquidGlassSlider extends StatefulWidget {
 
 class _LiquidGlassSliderState extends State<LiquidGlassSlider> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   double? _lastValue;
   double? _lastMin;
   double? _lastMax;
@@ -147,8 +148,16 @@ class _LiquidGlassSliderState extends State<LiquidGlassSlider> with LiquidGlassR
     final thumbColor = widget.thumbColor?.toARGB32();
     final trackColor = widget.trackColor?.toARGB32();
     final trackBgColor = widget.trackBackgroundColor?.toARGB32();
-    if (_lastColor != color || _lastThumbColor != thumbColor || _lastTrackColor != trackColor || _lastTrackBgColor != trackBgColor) {
-      await ch.invokeMethod('setStyle', {'color': color, 'thumbColor': thumbColor, 'trackColor': trackColor, 'trackBackgroundColor': trackBgColor});
+    if (_lastColor != color ||
+        _lastThumbColor != thumbColor ||
+        _lastTrackColor != trackColor ||
+        _lastTrackBgColor != trackBgColor) {
+      await ch.invokeMethod('setStyle', {
+        'color': color,
+        'thumbColor': thumbColor,
+        'trackColor': trackColor,
+        'trackBackgroundColor': trackBgColor,
+      });
       _lastColor = color;
       _lastThumbColor = thumbColor;
       _lastTrackColor = trackColor;

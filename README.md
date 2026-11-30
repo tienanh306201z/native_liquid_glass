@@ -416,6 +416,7 @@ On iOS, source resolution priority is **asset → IconData → SF Symbol**.
 
 - **iOS 26+**: full Liquid Glass.
 - **iOS < 26**: the same UIKit controls with their standard system appearance — functional, just not glass.
+- **Foldables (iPhone Duo)**: works folded and unfolded with no extra setup. Widgets re-lay out live when the device is folded or unfolded, and `LiquidGlassTabBar` stays a bottom bar on the wide inner display (UIKit does not turn it into an iPad-style top bar or sidebar). Verified on the iOS 27.2 iPhone Duo simulator.
 - **Android / web / desktop**: the widgets render an empty `SizedBox` and take no layout space. Branch on the qualification check and supply your own widget:
 
 ```dart

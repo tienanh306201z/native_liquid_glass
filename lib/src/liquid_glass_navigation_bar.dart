@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'shares/liquid_glass_icon.dart';
@@ -13,8 +13,7 @@ import 'utils/text_style_utils.dart';
 /// Leading/trailing bar-button items tap to fire `onItemTapped`;
 /// declaring the recognizer up-front prevents Flutter's lazy forwarding
 /// from losing the touch.
-final Set<Factory<OneSequenceGestureRecognizer>> _navBarGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
+final Set<Factory<OneSequenceGestureRecognizer>> _navBarGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
   Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
 };
 
@@ -35,7 +34,12 @@ class LiquidGlassNavBarItem {
   const LiquidGlassNavBarItem({required this.id, this.icon, this.label, this.iconSize});
 
   Map<String, Object?> toMap() {
-    return <String, Object?>{'id': id, 'sfSymbol': icon?.sfSymbolName, 'label': label, if (iconSize != null) 'iconSize': iconSize};
+    return <String, Object?>{
+      'id': id,
+      'sfSymbol': icon?.sfSymbolName,
+      'label': label,
+      if (iconSize != null) 'iconSize': iconSize,
+    };
   }
 }
 
@@ -104,7 +108,8 @@ class LiquidGlassNavigationBar extends StatefulWidget {
 
 class _LiquidGlassNavigationBarState extends State<LiquidGlassNavigationBar> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   String? _lastTitle;
   int? _lastTintColor;
   int? _lastBgColor;
@@ -124,10 +129,10 @@ class _LiquidGlassNavigationBarState extends State<LiquidGlassNavigationBar> wit
   /// [LiquidGlassNavigationBar.brightness] as the string the native side
   /// decodes; `null` means "follow the device".
   static String? _brightnessValue(Brightness? brightness) => switch (brightness) {
-        null => null,
-        Brightness.dark => 'dark',
-        Brightness.light => 'light',
-      };
+    null => null,
+    Brightness.dark => 'dark',
+    Brightness.light => 'light',
+  };
 
   int _computeItemsHash(List<LiquidGlassNavBarItem> items) {
     return Object.hashAll(items.map((i) => Object.hash(i.id, i.icon?.nativeSignature, i.label, i.iconSize)));
@@ -145,7 +150,11 @@ class _LiquidGlassNavigationBarState extends State<LiquidGlassNavigationBar> wit
     final bgColor = widget.backgroundColor?.toARGB32();
     final titleStyleHash = textStyleSignature(widget.titleTextStyle);
     if (_lastTintColor != tintColor || _lastBgColor != bgColor || _lastTitleStyleHash != titleStyleHash) {
-      await ch.invokeMethod('setStyle', {'tintColor': tintColor, 'backgroundColor': bgColor, 'titleStyle': textStylePayload(widget.titleTextStyle)});
+      await ch.invokeMethod('setStyle', {
+        'tintColor': tintColor,
+        'backgroundColor': bgColor,
+        'titleStyle': textStylePayload(widget.titleTextStyle),
+      });
       _lastTintColor = tintColor;
       _lastBgColor = bgColor;
       _lastTitleStyleHash = titleStyleHash;

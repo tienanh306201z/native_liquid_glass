@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
@@ -45,7 +45,15 @@ class LiquidGlassToggle extends StatefulWidget {
   /// Optional controller for imperative updates.
   final LiquidGlassToggleController? controller;
 
-  const LiquidGlassToggle({super.key, required this.value, required this.onChanged, this.enabled = true, this.color, this.height = 44, this.controller});
+  const LiquidGlassToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+    this.color,
+    this.height = 44,
+    this.controller,
+  });
 
   @override
   State<LiquidGlassToggle> createState() => _LiquidGlassToggleState();
@@ -53,7 +61,8 @@ class LiquidGlassToggle extends StatefulWidget {
 
 class _LiquidGlassToggleState extends State<LiquidGlassToggle> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   bool? _lastValue;
   bool? _lastEnabled;
   int? _lastColor;
@@ -138,7 +147,9 @@ class _LiquidGlassToggleState extends State<LiquidGlassToggle> with LiquidGlassR
           creationParams: _buildCreationParams(),
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())},
+          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+            Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
+          },
         ),
       );
     }

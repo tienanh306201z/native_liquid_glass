@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
@@ -12,9 +12,7 @@ import 'utils/native_liquid_glass_utils.dart';
 /// recognizer up-front avoids Flutter's default lazy forwarding swallowing
 /// the touch.
 final Set<Factory<OneSequenceGestureRecognizer>> _colorPickerGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
-  Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-};
+    <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())};
 
 /// A native iOS color picker (UIColorWell) with Liquid Glass effects on iOS 26+.
 ///
@@ -36,7 +34,14 @@ class LiquidGlassColorPicker extends StatefulWidget {
   /// Size of the color swatch. Defaults to 44.
   final double size;
 
-  const LiquidGlassColorPicker({super.key, required this.selectedColor, required this.onColorChanged, this.title, this.supportsAlpha = true, this.size = 44});
+  const LiquidGlassColorPicker({
+    super.key,
+    required this.selectedColor,
+    required this.onColorChanged,
+    this.title,
+    this.supportsAlpha = true,
+    this.size = 44,
+  });
 
   @override
   State<LiquidGlassColorPicker> createState() => _LiquidGlassColorPickerState();
@@ -44,7 +49,8 @@ class LiquidGlassColorPicker extends StatefulWidget {
 
 class _LiquidGlassColorPickerState extends State<LiquidGlassColorPicker> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   int? _lastColor;
 
   Future<void> _handleNativeMethodCall(MethodCall call) async {
@@ -93,7 +99,12 @@ class _LiquidGlassColorPickerState extends State<LiquidGlassColorPicker> with Li
   }
 
   Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{'color': widget.selectedColor.toARGB32(), 'title': widget.title, 'supportsAlpha': widget.supportsAlpha, 'size': widget.size};
+    return <String, Object?>{
+      'color': widget.selectedColor.toARGB32(),
+      'title': widget.title,
+      'supportsAlpha': widget.supportsAlpha,
+      'size': widget.size,
+    };
   }
 
   @override

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
@@ -35,7 +35,8 @@ class LiquidGlassProgressView extends StatefulWidget {
 
 class _LiquidGlassProgressViewState extends State<LiquidGlassProgressView> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   double? _lastProgress;
   int? _lastProgressTint;
   int? _lastTrackTint;
@@ -109,10 +110,19 @@ class _LiquidGlassProgressViewState extends State<LiquidGlassProgressView> with 
 
     return SizedBox(
       height: widget.height,
-      child: LinearProgressIndicator(
-        value: widget.progress,
-        color: widget.progressTintColor,
-        backgroundColor: widget.trackTintColor,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(widget.height / 2),
+        child: ColoredBox(
+          color: widget.trackTintColor ?? const Color(0x33787880),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FractionallySizedBox(
+              widthFactor: widget.progress.clamp(0.0, 1.0),
+              heightFactor: 1,
+              child: ColoredBox(color: widget.progressTintColor ?? const Color(0xFF007AFF)),
+            ),
+          ),
+        ),
       ),
     );
   }

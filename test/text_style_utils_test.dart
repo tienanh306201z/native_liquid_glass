@@ -37,16 +37,13 @@ void main() {
         ),
       );
 
-      expect(
-        payload,
-        <String, Object?>{
-          'fontSize': 18.0,
-          'fontWeight': 600,
-          'fontFamily': 'Inter',
-          'letterSpacing': 0.5,
-          'color': const Color(0xFF112233).toARGB32(),
-        },
-      );
+      expect(payload, <String, Object?>{
+        'fontSize': 18.0,
+        'fontWeight': 600,
+        'fontFamily': 'Inter',
+        'letterSpacing': 0.5,
+        'color': const Color(0xFF112233).toARGB32(),
+      });
     });
   });
 

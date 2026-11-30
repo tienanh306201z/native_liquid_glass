@@ -2,7 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+// The tab bar mirrors the app's Material theme brightness (`Theme.of`), which
+// has no widgets-layer equivalent. Flutter 3.47 deprecated this import in
+// favour of `package:material_ui`, but that package requires Flutter >= 3.47
+// and this plugin still supports >= 3.41. Keep the single import until the
+// minimum Flutter version is raised.
+// TODO: migrate to package:material_ui once the minimum Flutter is >= 3.47.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'shares/liquid_glass_icon.dart';
@@ -15,8 +23,7 @@ import 'utils/native_liquid_glass_utils.dart';
 /// `UITabBarController`; declaring the recognizer up-front keeps
 /// Flutter's lazy forwarding from delaying or cancelling those
 /// touches.
-final Set<Factory<OneSequenceGestureRecognizer>> _tabBarGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
+final Set<Factory<OneSequenceGestureRecognizer>> _tabBarGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
   Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
 };
 
@@ -237,7 +244,8 @@ class LiquidGlassTabBar extends StatefulWidget {
 
 class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   List<Map<String, Object?>>? _nativeTabs;
   Map<String, Object?>? _nativeActionButton;
   int? _lastNativeSelectedIndex;
@@ -252,8 +260,7 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
   @override
   void initState() {
     super.initState();
-    _itemsStructuralSignature =
-        _computeStructuralSignature(widget.items, widget.iosActionButton);
+    _itemsStructuralSignature = _computeStructuralSignature(widget.items, widget.iosActionButton);
     _badgeSignature = _computeBadgeSignature(widget.items, widget.iosActionButton);
     _prepareNativeTabsPayloads();
   }
@@ -262,8 +269,7 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
   void didUpdateWidget(covariant LiquidGlassTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final newStructural =
-        _computeStructuralSignature(widget.items, widget.iosActionButton);
+    final newStructural = _computeStructuralSignature(widget.items, widget.iosActionButton);
     if (newStructural != _itemsStructuralSignature) {
       // Icons / labels / sizing / badge colors changed: the native view must be
       // rebuilt (new key + fresh creationParams).
@@ -307,6 +313,7 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
     _nativeChannel?.setMethodCallHandler(null);
     super.dispose();
   }
+
   void _rollbackIfSelectionRejected(int nativeSelectedIndex) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -415,7 +422,12 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
     );
   }
 
-  Map<String, Object?> _creationParamsCached(double resolvedWidth, List<Map<String, Object?>> nativeTabs, Map<String, Object?>? nativeActionButton, String brightness) {
+  Map<String, Object?> _creationParamsCached(
+    double resolvedWidth,
+    List<Map<String, Object?>> nativeTabs,
+    Map<String, Object?>? nativeActionButton,
+    String brightness,
+  ) {
     // `nativeTabs`/`nativeActionButton` change identity only when
     // `_prepareNativeTabsPayloads` publishes a new list via setState,
     // so identity hashing is a safe proxy for their content here.
@@ -444,7 +456,12 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
     return params;
   }
 
-  Map<String, Object?> _buildNativeCreationParams(double resolvedWidth, List<Map<String, Object?>> nativeTabs, Map<String, Object?>? nativeActionButton, String brightness) {
+  Map<String, Object?> _buildNativeCreationParams(
+    double resolvedWidth,
+    List<Map<String, Object?>> nativeTabs,
+    Map<String, Object?>? nativeActionButton,
+    String brightness,
+  ) {
     final labelStylePayload = _buildLabelStylePayload(widget.labelTextStyle);
 
     return <String, Object?>{
@@ -469,7 +486,9 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
     final requestId = ++_nativePayloadRequestId;
 
     final payload = await Future.wait<Map<String, Object?>>(widget.items.map(_buildNativeTabPayload));
-    final actionButtonPayload = widget.iosActionButton == null ? null : await _buildNativeTabPayload(widget.iosActionButton!);
+    final actionButtonPayload = widget.iosActionButton == null
+        ? null
+        : await _buildNativeTabPayload(widget.iosActionButton!);
 
     if (!mounted || requestId != _nativePayloadRequestId) {
       return;
@@ -506,20 +525,12 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
     };
   }
 
-  int _computeStructuralSignature(
-      List<LiquidGlassTabItem> items, LiquidGlassTabItem? iosActionButton) {
-    return Object.hashAll([
-      ...items.map((item) => item.structuralSignature),
-      iosActionButton?.structuralSignature,
-    ]);
+  int _computeStructuralSignature(List<LiquidGlassTabItem> items, LiquidGlassTabItem? iosActionButton) {
+    return Object.hashAll([...items.map((item) => item.structuralSignature), iosActionButton?.structuralSignature]);
   }
 
-  int _computeBadgeSignature(
-      List<LiquidGlassTabItem> items, LiquidGlassTabItem? iosActionButton) {
-    return Object.hashAll([
-      ...items.map((item) => item.badgeSignature),
-      iosActionButton?.badgeSignature,
-    ]);
+  int _computeBadgeSignature(List<LiquidGlassTabItem> items, LiquidGlassTabItem? iosActionButton) {
+    return Object.hashAll([...items.map((item) => item.badgeSignature), iosActionButton?.badgeSignature]);
   }
 
   /// Pushes the current badge values to the live native view (no platform-view
@@ -536,9 +547,9 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
   }
 
   Map<String, Object?> _badgePayload(LiquidGlassTabItem item) => <String, Object?>{
-        'badgeValue': item.iosBadgeValue,
-        'showBadge': item.iosShowBadge || item.iosBadgeValue != null,
-      };
+    'badgeValue': item.iosBadgeValue,
+    'showBadge': item.iosShowBadge || item.iosBadgeValue != null,
+  };
 
   /// Mutates the cached native-tab payload so a *later* platform-view
   /// recreation (e.g. a brightness flip) carries the current badge values
@@ -608,7 +619,12 @@ class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassR
     );
   }
 
-  Widget _buildNativeIosTabBar(double resolvedWidth, List<Map<String, Object?>> nativeTabs, Map<String, Object?>? nativeActionButton, String brightness) {
+  Widget _buildNativeIosTabBar(
+    double resolvedWidth,
+    List<Map<String, Object?>> nativeTabs,
+    Map<String, Object?>? nativeActionButton,
+    String brightness,
+  ) {
     final nativeViewKey = ValueKey<int>(
       Object.hash(
         widget.showLabels,

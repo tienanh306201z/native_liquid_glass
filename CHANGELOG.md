@@ -8,6 +8,10 @@
 - The fallbacks used below iOS 26 (`LiquidGlassActivityIndicator`, `LiquidGlassProgressView`, `LiquidGlassStepper`, SF-symbol icons) are now drawn with plain widgets that match the previous iOS look. No API changes.
 - `LiquidGlassTabBar` keeps one material import for `Theme.of(context).brightness`, which has no widgets-layer equivalent. Moving to `material_ui` needs Flutter >= 3.47, while this release still supports Flutter >= 3.41.
 
+### Foldables — verified on iPhone Duo
+
+- Tested on the iOS 27.2 iPhone Duo simulator folded (cover display), unfolded (inner display), half-open, and while folding/unfolding with the app running. Every widget on the Showcase page re-lays out live, and `LiquidGlassTabBar` stays a bottom bar on the wide inner display instead of UIKit's iPad-style top tab bar or sidebar. No code changes were needed.
+
 ### Package
 
 - Code formatted with `dart format` (`page_width: 120`, set in `analysis_options.yaml`).

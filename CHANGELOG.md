@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2
+
+### Compatibility — no more deprecated `material.dart` imports
+
+- Flutter 3.47 deprecated `package:flutter/material.dart` and `cupertino.dart` in favour of the standalone `material_ui` / `cupertino_ui` packages, and pub.dev's analysis flagged all 24 imports (150/160 pub points). The package now builds on the widgets layer only, so apps on Flutter 3.47+ see no deprecation infos coming from it.
+- The fallbacks used below iOS 26 (`LiquidGlassActivityIndicator`, `LiquidGlassProgressView`, `LiquidGlassStepper`, SF-symbol icons) are now drawn with plain widgets that match the previous iOS look. No API changes.
+- `LiquidGlassTabBar` keeps one material import for `Theme.of(context).brightness`, which has no widgets-layer equivalent. Moving to `material_ui` needs Flutter >= 3.47, while this release still supports Flutter >= 3.41.
+
+### Package
+
+- Code formatted with `dart format` (`page_width: 120`, set in `analysis_options.yaml`).
+- pub.dev description and topics reworded so the package is easier to find when you search for *Liquid Glass*: `liquid-glass`, `ios`, `cupertino`, `glassmorphism`, `widget`.
+
 ## 0.3.1
 
 ### Docs

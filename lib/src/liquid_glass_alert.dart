@@ -24,10 +24,22 @@ class LiquidGlassAlertAction {
   /// Whether this is the cancel action.
   final bool isCancel;
 
-  const LiquidGlassAlertAction({required this.id, required this.title, this.icon, this.isDestructive = false, this.isCancel = false});
+  const LiquidGlassAlertAction({
+    required this.id,
+    required this.title,
+    this.icon,
+    this.isDestructive = false,
+    this.isCancel = false,
+  });
 
   Map<String, Object?> toMap() {
-    return <String, Object?>{'id': id, 'title': title, 'sfSymbolName': icon?.sfSymbolName, 'isDestructive': isDestructive, 'isCancel': isCancel};
+    return <String, Object?>{
+      'id': id,
+      'title': title,
+      'sfSymbolName': icon?.sfSymbolName,
+      'isDestructive': isDestructive,
+      'isCancel': isCancel,
+    };
   }
 }
 

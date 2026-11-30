@@ -53,17 +53,11 @@ sealed class LiquidGlassPathOp {
   const factory LiquidGlassPathOp.lineTo(double x, double y) = _LineTo;
 
   /// Cubic Bézier to (x, y) with control points (c1x, c1y) and (c2x, c2y).
-  const factory LiquidGlassPathOp.cubicTo(
-    double c1x, double c1y,
-    double c2x, double c2y,
-    double x, double y,
-  ) = _CubicTo;
+  const factory LiquidGlassPathOp.cubicTo(double c1x, double c1y, double c2x, double c2y, double x, double y) =
+      _CubicTo;
 
   /// Quadratic Bézier to (x, y) with control point (cx, cy).
-  const factory LiquidGlassPathOp.quadTo(
-    double cx, double cy,
-    double x, double y,
-  ) = _QuadTo;
+  const factory LiquidGlassPathOp.quadTo(double cx, double cy, double x, double y) = _QuadTo;
 
   /// Close the current sub-path.
   const factory LiquidGlassPathOp.close() = _Close;
@@ -180,10 +174,9 @@ class LiquidGlassConfig {
     this.border,
     this.backgroundColor,
   }) : assert(
-          shape != LiquidGlassEffectShape.custom ||
-              (customPath != null && customPathSize != null),
-          'customPath and customPathSize are required when shape is custom',
-        );
+         shape != LiquidGlassEffectShape.custom || (customPath != null && customPathSize != null),
+         'customPath and customPathSize are required when shape is custom',
+       );
 
   Map<String, Object?> toCreationParams() {
     return <String, Object?>{
@@ -201,8 +194,7 @@ class LiquidGlassConfig {
         'customPathHeight': customPathSize!.height,
       },
       if (border != null) ...border!.toMap(),
-      if (backgroundColor != null)
-        'backgroundColor': backgroundColor!.toARGB32(),
+      if (backgroundColor != null) 'backgroundColor': backgroundColor!.toARGB32(),
     };
   }
 }

@@ -47,7 +47,8 @@ class LiquidGlassSegmentedControl extends StatefulWidget {
 
 class _LiquidGlassSegmentedControlState extends State<LiquidGlassSegmentedControl> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
 
   // Incremental prop tracking
   int? _lastSelectedIndex;
@@ -123,7 +124,12 @@ class _LiquidGlassSegmentedControlState extends State<LiquidGlassSegmentedContro
   }
 
   Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{..._buildSegmentParams(), 'selectedIndex': widget.selectedIndex, 'enabled': widget.enabled, 'color': widget.color?.toARGB32()};
+    return <String, Object?>{
+      ..._buildSegmentParams(),
+      'selectedIndex': widget.selectedIndex,
+      'enabled': widget.enabled,
+      'color': widget.color?.toARGB32(),
+    };
   }
 
   @override
@@ -136,7 +142,9 @@ class _LiquidGlassSegmentedControlState extends State<LiquidGlassSegmentedContro
           creationParams: _buildCreationParams(),
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())},
+          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+            Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
+          },
         ),
       );
     }

@@ -23,45 +23,23 @@ import 'package:flutter/widgets.dart';
 /// ```
 abstract final class LiquidGlassSpring {
   /// Bouncy spring — 500 ms duration, 0.3 bounce.
-  static SpringDescription bouncy({
-    Duration duration = const Duration(milliseconds: 500),
-    double extraBounce = 0.0,
-  }) =>
-      SpringDescription.withDurationAndBounce(
-        duration: duration,
-        bounce: 0.3 + extraBounce,
-      );
+  static SpringDescription bouncy({Duration duration = const Duration(milliseconds: 500), double extraBounce = 0.0}) =>
+      SpringDescription.withDurationAndBounce(duration: duration, bounce: 0.3 + extraBounce);
 
   /// Snappy spring — 500 ms duration, 0.15 bounce.
-  static SpringDescription snappy({
-    Duration duration = const Duration(milliseconds: 500),
-    double extraBounce = 0.0,
-  }) =>
-      SpringDescription.withDurationAndBounce(
-        duration: duration,
-        bounce: 0.15 + extraBounce,
-      );
+  static SpringDescription snappy({Duration duration = const Duration(milliseconds: 500), double extraBounce = 0.0}) =>
+      SpringDescription.withDurationAndBounce(duration: duration, bounce: 0.15 + extraBounce);
 
   /// Smooth spring — 500 ms duration, critically-damped (0.0 bounce).
-  static SpringDescription smooth({
-    Duration duration = const Duration(milliseconds: 500),
-    double extraBounce = 0.0,
-  }) =>
-      SpringDescription.withDurationAndBounce(
-        duration: duration,
-        bounce: 0.0 + extraBounce,
-      );
+  static SpringDescription smooth({Duration duration = const Duration(milliseconds: 500), double extraBounce = 0.0}) =>
+      SpringDescription.withDurationAndBounce(duration: duration, bounce: 0.0 + extraBounce);
 
   /// Interactive spring — 150 ms response, 0.14 bounce.
   /// Ideal for tracking a pointer during drag.
   static SpringDescription interactive({
     Duration duration = const Duration(milliseconds: 150),
     double extraBounce = 0.0,
-  }) =>
-      SpringDescription.withDurationAndBounce(
-        duration: duration,
-        bounce: 0.14 + extraBounce,
-      );
+  }) => SpringDescription.withDurationAndBounce(duration: duration, bounce: 0.14 + extraBounce);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -102,10 +80,10 @@ class SingleSpringController extends ChangeNotifier {
     double initialValue = 0.0,
     double? lowerBound,
     double? upperBound,
-  })  : _spring = spring,
-        _value = initialValue,
-        _lowerBound = lowerBound,
-        _upperBound = upperBound {
+  }) : _spring = spring,
+       _value = initialValue,
+       _lowerBound = lowerBound,
+       _upperBound = upperBound {
     _ticker = vsync.createTicker(_tick);
   }
 
@@ -184,8 +162,7 @@ class SingleSpringController extends ChangeNotifier {
 
   void _tick(Duration elapsed) {
     _tickerElapsed = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    final simElapsed =
-        (_tickerElapsed - _simStartTime).clamp(0.0, double.infinity);
+    final simElapsed = (_tickerElapsed - _simStartTime).clamp(0.0, double.infinity);
     final sim = _sim;
     if (sim == null) {
       _ticker.stop();
@@ -217,16 +194,10 @@ class OffsetSpringController extends ChangeNotifier {
     required SpringDescription spring,
     Offset initialValue = Offset.zero,
   }) {
-    _x = SingleSpringController(
-      vsync: vsync,
-      spring: spring,
-      initialValue: initialValue.dx,
-    )..addListener(notifyListeners);
-    _y = SingleSpringController(
-      vsync: vsync,
-      spring: spring,
-      initialValue: initialValue.dy,
-    )..addListener(notifyListeners);
+    _x = SingleSpringController(vsync: vsync, spring: spring, initialValue: initialValue.dx)
+      ..addListener(notifyListeners);
+    _y = SingleSpringController(vsync: vsync, spring: spring, initialValue: initialValue.dy)
+      ..addListener(notifyListeners);
   }
 
   late final SingleSpringController _x;
@@ -271,11 +242,7 @@ class OffsetSpringController extends ChangeNotifier {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Builder function signature for [SpringBuilder].
-typedef SpringWidgetBuilder = Widget Function(
-  BuildContext context,
-  double value,
-  Widget? child,
-);
+typedef SpringWidgetBuilder = Widget Function(BuildContext context, double value, Widget? child);
 
 /// Animates a [double] [value] to new targets using a spring, calling
 /// [builder] on every frame.
@@ -294,13 +261,7 @@ typedef SpringWidgetBuilder = Widget Function(
 /// )
 /// ```
 class SpringBuilder extends StatefulWidget {
-  const SpringBuilder({
-    required this.value,
-    required this.spring,
-    required this.builder,
-    this.child,
-    super.key,
-  });
+  const SpringBuilder({required this.value, required this.spring, required this.builder, this.child, super.key});
 
   final double value;
   final SpringDescription spring;
@@ -311,18 +272,13 @@ class SpringBuilder extends StatefulWidget {
   State<SpringBuilder> createState() => _SpringBuilderState();
 }
 
-class _SpringBuilderState extends State<SpringBuilder>
-    with SingleTickerProviderStateMixin {
+class _SpringBuilderState extends State<SpringBuilder> with SingleTickerProviderStateMixin {
   late final SingleSpringController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = SingleSpringController(
-      vsync: this,
-      spring: widget.spring,
-      initialValue: widget.value,
-    );
+    _ctrl = SingleSpringController(vsync: this, spring: widget.spring, initialValue: widget.value);
   }
 
   @override
@@ -361,12 +317,8 @@ class _SpringBuilderState extends State<SpringBuilder>
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Builder function signature for [VelocitySpringBuilder].
-typedef VelocitySpringWidgetBuilder = Widget Function(
-  BuildContext context,
-  double value,
-  double velocity,
-  Widget? child,
-);
+typedef VelocitySpringWidgetBuilder =
+    Widget Function(BuildContext context, double value, double velocity, Widget? child);
 
 /// Like [SpringBuilder] but also provides the current spring [velocity] to
 /// the builder.
@@ -420,28 +372,23 @@ class VelocitySpringBuilder extends StatefulWidget {
   State<VelocitySpringBuilder> createState() => _VelocitySpringBuilderState();
 }
 
-class _VelocitySpringBuilderState extends State<VelocitySpringBuilder>
-    with SingleTickerProviderStateMixin {
+class _VelocitySpringBuilderState extends State<VelocitySpringBuilder> with SingleTickerProviderStateMixin {
   late final SingleSpringController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = SingleSpringController(
-      vsync: this,
-      spring: _currentSpring,
-      initialValue: widget.value,
-    );
+    _ctrl = SingleSpringController(vsync: this, spring: _currentSpring, initialValue: widget.value);
   }
 
-  SpringDescription get _currentSpring =>
-      widget.active ? widget.springWhenActive : widget.springWhenReleased;
+  SpringDescription get _currentSpring => widget.active ? widget.springWhenActive : widget.springWhenReleased;
 
   @override
   void didUpdateWidget(VelocitySpringBuilder oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final springChanged = widget.active != oldWidget.active ||
+    final springChanged =
+        widget.active != oldWidget.active ||
         widget.springWhenActive != oldWidget.springWhenActive ||
         widget.springWhenReleased != oldWidget.springWhenReleased;
     if (springChanged) {
@@ -466,8 +413,7 @@ class _VelocitySpringBuilderState extends State<VelocitySpringBuilder>
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _ctrl,
-      builder: (context, child) =>
-          widget.builder(context, _ctrl.value, _ctrl.velocity, child),
+      builder: (context, child) => widget.builder(context, _ctrl.value, _ctrl.velocity, child),
       child: widget.child,
     );
   }
@@ -478,11 +424,7 @@ class _VelocitySpringBuilderState extends State<VelocitySpringBuilder>
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Builder function signature for [OffsetSpringBuilder].
-typedef OffsetSpringWidgetBuilder = Widget Function(
-  BuildContext context,
-  Offset value,
-  Widget? child,
-);
+typedef OffsetSpringWidgetBuilder = Widget Function(BuildContext context, Offset value, Widget? child);
 
 /// Like [SpringBuilder] but for [Offset] values.
 ///
@@ -497,13 +439,7 @@ typedef OffsetSpringWidgetBuilder = Widget Function(
 /// )
 /// ```
 class OffsetSpringBuilder extends StatefulWidget {
-  const OffsetSpringBuilder({
-    required this.value,
-    required this.spring,
-    required this.builder,
-    this.child,
-    super.key,
-  });
+  const OffsetSpringBuilder({required this.value, required this.spring, required this.builder, this.child, super.key});
 
   final Offset value;
   final SpringDescription spring;
@@ -514,18 +450,13 @@ class OffsetSpringBuilder extends StatefulWidget {
   State<OffsetSpringBuilder> createState() => _OffsetSpringBuilderState();
 }
 
-class _OffsetSpringBuilderState extends State<OffsetSpringBuilder>
-    with TickerProviderStateMixin {
+class _OffsetSpringBuilderState extends State<OffsetSpringBuilder> with TickerProviderStateMixin {
   late final OffsetSpringController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = OffsetSpringController(
-      vsync: this,
-      spring: widget.spring,
-      initialValue: widget.value,
-    );
+    _ctrl = OffsetSpringController(vsync: this, spring: widget.spring, initialValue: widget.value);
   }
 
   @override

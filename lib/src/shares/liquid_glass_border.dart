@@ -29,18 +29,12 @@ class LiquidGlassBorder {
   /// Stroke width in logical pixels. `0` renders no stroke.
   final double width;
 
-  const LiquidGlassBorder({
-    required this.color,
-    this.width = 1.0,
-  }) : assert(width >= 0, 'width must be >= 0.');
+  const LiquidGlassBorder({required this.color, this.width = 1.0}) : assert(width >= 0, 'width must be >= 0.');
 
   /// Serialises to the platform-channel payload shape shared by every
   /// widget that accepts a border.
   Map<String, Object?> toMap() {
-    return <String, Object?>{
-      'borderColor': color.toARGB32(),
-      'borderWidth': width,
-    };
+    return <String, Object?>{'borderColor': color.toARGB32(), 'borderWidth': width};
   }
 
   /// A stable integer derived from the border's fields, suitable for
@@ -50,9 +44,7 @@ class LiquidGlassBorder {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is LiquidGlassBorder &&
-          color.toARGB32() == other.color.toARGB32() &&
-          width == other.width;
+      other is LiquidGlassBorder && color.toARGB32() == other.color.toARGB32() && width == other.width;
 
   @override
   int get hashCode => signature;

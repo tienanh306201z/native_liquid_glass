@@ -19,8 +19,7 @@ import 'utils/text_style_utils.dart';
 /// SwiftUI button. Without this, the interactive glass effect can scale
 /// up on a fast tap and fail to scale back when Flutter's default
 /// lazy-forwarding pipeline drops or cancels the release event.
-final Set<Factory<OneSequenceGestureRecognizer>> _buttonGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
+final Set<Factory<OneSequenceGestureRecognizer>> _buttonGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
   Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
 };
 
@@ -335,7 +334,8 @@ class LiquidGlassButton extends StatefulWidget {
 
 class _LiquidGlassButtonState extends State<LiquidGlassButton> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   NativeLiquidGlassIconPayload? _iconPayload;
   int _nativePayloadRequestId = 0;
   bool _nativeIconPayloadResolved = false;
@@ -662,9 +662,7 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> with LiquidGlassR
     if (widget.size != null) return widget.size!;
     // Prefer the larger of width/height from native intrinsic so the
     // square button honors whichever dimension the glass needs.
-    final nativeSide = (_nativeWidth != null && _nativeHeight != null)
-        ? math.max(_nativeWidth!, _nativeHeight!)
-        : null;
+    final nativeSide = (_nativeWidth != null && _nativeHeight != null) ? math.max(_nativeWidth!, _nativeHeight!) : null;
     if (nativeSide != null && nativeSide > 0) return nativeSide;
     // Fall back: iconSize + ~12pt padding each side, clamped to HIG 44pt.
     return math.max(44.0, widget.iconSize + 24.0);
@@ -694,7 +692,12 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> with LiquidGlassR
       'glassEffectId': widget.glassEffectId,
       'buttonStyle': widget.style.name,
       if (widget.borderRadius != null) 'borderRadius': widget.borderRadius,
-      if (p != null) ...{'paddingTop': p.top, 'paddingBottom': p.bottom, 'paddingLeft': p.left, 'paddingRight': p.right},
+      if (p != null) ...{
+        'paddingTop': p.top,
+        'paddingBottom': p.bottom,
+        'paddingLeft': p.left,
+        'paddingRight': p.right,
+      },
       'interaction': widget.interaction,
       if (widget.labelColor != null) 'labelColor': widget.labelColor!.toARGB32(),
       if (!isIconOnly) 'imagePlacement': widget.imagePlacement.name,
@@ -748,8 +751,7 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> with LiquidGlassR
 
       if (!nativePayloadReady) {
         final fallbackSize = _resolveNativeSize(context);
-        Widget placeholder =
-            SizedBox(width: fallbackSize.width, height: fallbackSize.height);
+        Widget placeholder = SizedBox(width: fallbackSize.width, height: fallbackSize.height);
         if (widget.width == null) {
           placeholder = UnconstrainedBox(
             constrainedAxis: Axis.vertical,
@@ -761,7 +763,10 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> with LiquidGlassR
       }
 
       final estimated = _resolveNativeSize(context);
-      final nativeSize = Size(widget.width ?? _nativeWidth ?? estimated.width, widget.height ?? _nativeHeight ?? estimated.height);
+      final nativeSize = Size(
+        widget.width ?? _nativeWidth ?? estimated.width,
+        widget.height ?? _nativeHeight ?? estimated.height,
+      );
 
       Widget textContent = SizedBox(
         width: nativeSize.width,

@@ -44,14 +44,13 @@ class LiquidGlassActivityIndicator extends StatefulWidget {
   }) : assert(size > 0, 'size must be > 0.');
 
   @override
-  State<LiquidGlassActivityIndicator> createState() =>
-      _LiquidGlassActivityIndicatorState();
+  State<LiquidGlassActivityIndicator> createState() => _LiquidGlassActivityIndicatorState();
 }
 
-class _LiquidGlassActivityIndicatorState
-    extends State<LiquidGlassActivityIndicator> with LiquidGlassRouteSuppression {
+class _LiquidGlassActivityIndicatorState extends State<LiquidGlassActivityIndicator> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   bool? _lastAnimating;
   int? _lastColor;
 
@@ -149,7 +148,8 @@ class _FallbackActivityIndicator extends StatefulWidget {
 }
 
 class _FallbackActivityIndicatorState extends State<_FallbackActivityIndicator> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(seconds: 1))
+    ..repeat();
 
   @override
   void dispose() {
@@ -162,10 +162,7 @@ class _FallbackActivityIndicatorState extends State<_FallbackActivityIndicator> 
     return SizedBox.square(
       dimension: 20,
       child: CustomPaint(
-        painter: _ActivityTicksPainter(
-          position: _controller,
-          color: widget.color ?? const Color(0xFF999999),
-        ),
+        painter: _ActivityTicksPainter(position: _controller, color: widget.color ?? const Color(0xFF999999)),
       ),
     );
   }

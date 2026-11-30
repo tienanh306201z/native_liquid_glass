@@ -35,7 +35,8 @@ class LiquidGlassProgressView extends StatefulWidget {
 
 class _LiquidGlassProgressViewState extends State<LiquidGlassProgressView> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   double? _lastProgress;
   int? _lastProgressTint;
   int? _lastTrackTint;

@@ -15,8 +15,7 @@ import 'utils/text_style_utils.dart';
 /// joining the gesture arena for taps ensures full down→up sequences
 /// reach the SwiftUI buttons instead of getting delayed or cancelled
 /// by Flutter's default lazy-forwarding for platform views.
-final Set<Factory<OneSequenceGestureRecognizer>> _toolbarGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
+final Set<Factory<OneSequenceGestureRecognizer>> _toolbarGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
   Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
 };
 
@@ -90,11 +89,17 @@ class LiquidGlassToolbarSpacer extends LiquidGlassToolbarItem {
   /// Width for fixed spacers. Defaults to 16 on iOS.
   final double? width;
 
-  const LiquidGlassToolbarSpacer({this.flexible = true, this.width}) : super(id: flexible ? '__flexible_space__' : '__fixed_space__');
+  const LiquidGlassToolbarSpacer({this.flexible = true, this.width})
+    : super(id: flexible ? '__flexible_space__' : '__fixed_space__');
 
   @override
   Map<String, Object?> toMap([NativeLiquidGlassIconPayload? payload]) {
-    return <String, Object?>{'id': id, 'spacer': true, 'flexible': flexible, if (!flexible && width != null) 'width': width};
+    return <String, Object?>{
+      'id': id,
+      'spacer': true,
+      'flexible': flexible,
+      if (!flexible && width != null) 'width': width,
+    };
   }
 }
 
@@ -214,7 +219,8 @@ class LiquidGlassToolbar extends StatefulWidget {
 
 class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   int? _lastConfigHash;
   List<NativeLiquidGlassIconPayload>? _itemPayloads;
   int _nativePayloadRequestId = 0;
@@ -277,7 +283,11 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
   int _computeConfigHash() {
     return Object.hashAll([
       widget.items.length,
-      Object.hashAll(widget.items.map((i) => Object.hash(i.id, i.enabled, i.icon?.nativeSignature, i.label, i.tintColor?.toARGB32(), i.iconSize))),
+      Object.hashAll(
+        widget.items.map(
+          (i) => Object.hash(i.id, i.enabled, i.icon?.nativeSignature, i.label, i.tintColor?.toARGB32(), i.iconSize),
+        ),
+      ),
       widget.shadowColor?.toARGB32(),
       widget.iconWeight,
       textStyleSignature(widget.labelTextStyle),
@@ -310,9 +320,7 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
     final ch = _nativeChannel;
     if (ch == null) return;
 
-    final textDirection = mounted
-        ? (Directionality.maybeOf(context) ?? TextDirection.ltr)
-        : TextDirection.ltr;
+    final textDirection = mounted ? (Directionality.maybeOf(context) ?? TextDirection.ltr) : TextDirection.ltr;
     final padding = widget.padding.resolve(textDirection);
     final hash = _computeSyncHash(padding);
     if (_lastConfigHash != hash) {
@@ -354,7 +362,10 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
     final payloads = _itemPayloads;
     final padding = resolvedPadding ?? EdgeInsets.zero;
     return <String, Object?>{
-      'items': [for (var i = 0; i < widget.items.length; i++) widget.items[i].toMap(payloads != null && i < payloads.length ? payloads[i] : null)],
+      'items': [
+        for (var i = 0; i < widget.items.length; i++)
+          widget.items[i].toMap(payloads != null && i < payloads.length ? payloads[i] : null),
+      ],
       if (widget.shadowColor != null) 'shadowColor': widget.shadowColor!.toARGB32(),
       'iconWeight': widget.iconWeight.name,
       'labelStyle': textStylePayload(widget.labelTextStyle),
@@ -379,8 +390,7 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
   /// hugs its content (and `width: null` + flex spacer auto-promotes
   /// to fill-parent anyway, so the estimator isn't used in that case).
   double _estimateToolbarWidth(BuildContext context, EdgeInsets resolvedPadding) {
-    final labelTextDirection =
-        Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final labelTextDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
     final cacheKey = Object.hashAll([
       textStyleSignature(widget.labelTextStyle),
       widget.itemSpacing,
@@ -470,9 +480,7 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
   /// would silently collapse the spacer to 0 and leave the capsules
   /// stuck together at one edge, which is rarely what a caller using a
   /// flex spacer actually wants.
-  bool get _hasFlexibleSpacer => widget.items.any(
-        (item) => item is LiquidGlassToolbarSpacer && item.flexible,
-      );
+  bool get _hasFlexibleSpacer => widget.items.any((item) => item is LiquidGlassToolbarSpacer && item.flexible);
 
   @override
   Widget build(BuildContext context) {
@@ -490,15 +498,11 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
       //                                                 distribute)
       //   * `widget.width` null + no flex spacer    → wrap content
       //                                                 (estimate)
-      final textDirection =
-          Directionality.maybeOf(context) ?? TextDirection.ltr;
+      final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
       final padding = widget.padding.resolve(textDirection);
-      final fillParent =
-          widget.width == null ? _hasFlexibleSpacer : !widget.width!.isFinite;
-      final resolvedWidth = widget.width ??
-          (_hasFlexibleSpacer
-              ? double.infinity
-              : _estimateToolbarWidth(context, padding));
+      final fillParent = widget.width == null ? _hasFlexibleSpacer : !widget.width!.isFinite;
+      final resolvedWidth =
+          widget.width ?? (_hasFlexibleSpacer ? double.infinity : _estimateToolbarWidth(context, padding));
 
       Widget result = SizedBox(
         width: resolvedWidth,
@@ -520,11 +524,7 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
       // Apple's iOS 26 floating-toolbar visual (toolbars sit centered,
       // not leading-aligned).
       if (widget.width == null && !fillParent) {
-        result = UnconstrainedBox(
-          constrainedAxis: Axis.vertical,
-          alignment: Alignment.center,
-          child: result,
-        );
+        result = UnconstrainedBox(constrainedAxis: Axis.vertical, alignment: Alignment.center, child: result);
       }
       return result;
     }

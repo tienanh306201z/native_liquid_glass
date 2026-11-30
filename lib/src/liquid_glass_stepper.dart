@@ -86,7 +86,8 @@ class LiquidGlassStepper extends StatefulWidget {
 
 class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   double? _lastValue;
   double? _lastMin;
   double? _lastMax;
@@ -199,7 +200,9 @@ class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlas
           creationParams: _buildCreationParams(),
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())},
+          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+            Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
+          },
         ),
       );
     }
@@ -213,13 +216,20 @@ class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlas
           _FallbackStepButton(
             glyph: '\u2212',
             color: widget.color,
-            onPressed: widget.enabled && widget.value > widget.min ? () => widget.onChanged((widget.value - widget.step).clamp(widget.min, widget.max)) : null,
+            onPressed: widget.enabled && widget.value > widget.min
+                ? () => widget.onChanged((widget.value - widget.step).clamp(widget.min, widget.max))
+                : null,
           ),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(widget.value.toStringAsFixed(widget.step < 1 ? 1 : 0))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(widget.value.toStringAsFixed(widget.step < 1 ? 1 : 0)),
+          ),
           _FallbackStepButton(
             glyph: '+',
             color: widget.color,
-            onPressed: widget.enabled && widget.value < widget.max ? () => widget.onChanged((widget.value + widget.step).clamp(widget.min, widget.max)) : null,
+            onPressed: widget.enabled && widget.value < widget.max
+                ? () => widget.onChanged((widget.value + widget.step).clamp(widget.min, widget.max))
+                : null,
           ),
         ],
       ),

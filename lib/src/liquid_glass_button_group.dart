@@ -16,9 +16,7 @@ import 'utils/text_style_utils.dart';
 /// buffering/cancelling the touch mid-press (same symptom we saw on the
 /// standalone button — glass effect scaled up and never returned).
 final Set<Factory<OneSequenceGestureRecognizer>> _buttonGroupGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
-  Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-};
+    <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())};
 
 /// Data model for a button inside [LiquidGlassButtonGroup].
 ///
@@ -169,8 +167,13 @@ class LiquidGlassButtonGroup extends StatefulWidget {
   /// Spacing used for glass effect blending (should be > [spacing]).
   final double spacingForGlass;
 
-  const LiquidGlassButtonGroup({super.key, required this.buttons, this.axis = Axis.horizontal, this.spacing = 8.0, this.spacingForGlass = 40.0})
-    : assert(buttons.length > 0, 'At least one button is required.');
+  const LiquidGlassButtonGroup({
+    super.key,
+    required this.buttons,
+    this.axis = Axis.horizontal,
+    this.spacing = 8.0,
+    this.spacingForGlass = 40.0,
+  }) : assert(buttons.length > 0, 'At least one button is required.');
 
   @override
   State<LiquidGlassButtonGroup> createState() => _LiquidGlassButtonGroupState();
@@ -178,7 +181,8 @@ class LiquidGlassButtonGroup extends StatefulWidget {
 
 class _LiquidGlassButtonGroupState extends State<LiquidGlassButtonGroup> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   final Map<int, NativeLiquidGlassIconPayload> _iconPayloads = {};
   int _payloadRequestId = 0;
   bool _payloadsResolved = false;
@@ -397,7 +401,12 @@ class _LiquidGlassButtonGroupState extends State<LiquidGlassButtonGroup> with Li
         'imagePlacement': b.imagePlacement.name,
         'imagePadding': b.imagePadding,
         if (b.borderRadius != null) 'borderRadius': b.borderRadius,
-        if (p != null) ...{'paddingTop': p.top, 'paddingBottom': p.bottom, 'paddingLeft': p.left, 'paddingRight': p.right},
+        if (p != null) ...{
+          'paddingTop': p.top,
+          'paddingBottom': p.bottom,
+          'paddingLeft': p.left,
+          'paddingRight': p.right,
+        },
         if (b.width != null) 'width': b.width,
         if (b.height != null) 'height': b.height,
         'style': b.style.name,

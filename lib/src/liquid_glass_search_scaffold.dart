@@ -16,9 +16,7 @@ import 'utils/native_liquid_glass_utils.dart';
 /// search field, and action button; declaring the recognizer up-front
 /// keeps Flutter's lazy forwarding from delaying or cancelling them.
 final Set<Factory<OneSequenceGestureRecognizer>> _searchScaffoldGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
-  Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-};
+    <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())};
 
 /// A full-screen scaffold that wraps a native UITabBarController with
 /// inline search support (UISearchTab on iOS 26+).
@@ -122,7 +120,8 @@ class LiquidGlassSearchScaffold extends StatefulWidget {
 
 class _LiquidGlassSearchScaffoldState extends State<LiquidGlassSearchScaffold> with LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   List<Map<String, Object?>>? _nativeTabs;
   Map<String, Object?>? _nativeActionButton;
   int _nativePayloadRequestId = 0;
@@ -220,7 +219,9 @@ class _LiquidGlassSearchScaffoldState extends State<LiquidGlassSearchScaffold> w
     }
 
     final payload = await Future.wait<Map<String, Object?>>(widget.tabs.map(_buildNativeTabPayload));
-    final actionButtonPayload = widget.iosActionButton == null ? null : await _buildNativeTabPayload(widget.iosActionButton!);
+    final actionButtonPayload = widget.iosActionButton == null
+        ? null
+        : await _buildNativeTabPayload(widget.iosActionButton!);
 
     if (!mounted || requestId != _nativePayloadRequestId) return;
 
@@ -275,7 +276,9 @@ class _LiquidGlassSearchScaffoldState extends State<LiquidGlassSearchScaffold> w
     if (style == null) return null;
     final payload = <String, Object?>{
       ...?(style.fontSize == null ? null : <String, Object?>{'fontSize': style.fontSize}),
-      ...?(_fontWeightToInt(style.fontWeight) == null ? null : <String, Object?>{'fontWeight': _fontWeightToInt(style.fontWeight)}),
+      ...?(_fontWeightToInt(style.fontWeight) == null
+          ? null
+          : <String, Object?>{'fontWeight': _fontWeightToInt(style.fontWeight)}),
       ...?(style.fontFamily?.isNotEmpty == true ? <String, Object?>{'fontFamily': style.fontFamily} : null),
       ...?(style.letterSpacing == null ? null : <String, Object?>{'letterSpacing': style.letterSpacing}),
     };

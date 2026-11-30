@@ -14,8 +14,7 @@ import 'utils/text_style_utils.dart';
 /// The search field takes taps (focus, cancel button) and pans inside
 /// its text (selection handles on iOS). Claiming both up-front keeps
 /// Flutter's gesture arena from swallowing keyboard-focus taps.
-final Set<Factory<OneSequenceGestureRecognizer>> _searchBarGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
+final Set<Factory<OneSequenceGestureRecognizer>> _searchBarGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
   Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
   Factory<HorizontalDragGestureRecognizer>(() => HorizontalDragGestureRecognizer()),
 };
@@ -178,9 +177,11 @@ class LiquidGlassSearchBar extends StatefulWidget {
   State<LiquidGlassSearchBar> createState() => _LiquidGlassSearchBarState();
 }
 
-class _LiquidGlassSearchBarState extends State<LiquidGlassSearchBar> with SingleTickerProviderStateMixin, LiquidGlassRouteSuppression {
+class _LiquidGlassSearchBarState extends State<LiquidGlassSearchBar>
+    with SingleTickerProviderStateMixin, LiquidGlassRouteSuppression {
   MethodChannel? _nativeChannel;
-  @override MethodChannel? get suppressionChannel => _nativeChannel;
+  @override
+  MethodChannel? get suppressionChannel => _nativeChannel;
   late bool _isExpanded;
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
@@ -204,7 +205,11 @@ class _LiquidGlassSearchBarState extends State<LiquidGlassSearchBar> with Single
     super.initState();
     _isExpanded = widget.initiallyExpanded || !widget.expandable;
 
-    _expandController = AnimationController(vsync: this, duration: const Duration(milliseconds: 300), value: _isExpanded ? 1.0 : 0.0);
+    _expandController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+      value: _isExpanded ? 1.0 : 0.0,
+    );
     widget.controller?._isExpanded = _isExpanded;
   }
 
@@ -249,8 +254,18 @@ class _LiquidGlassSearchBarState extends State<LiquidGlassSearchBar> with Single
     final placeholderColor = widget.placeholderColor?.toARGB32();
     final cancelButtonColor = widget.cancelButtonColor?.toARGB32();
     final iconColor = widget.iconColor?.toARGB32();
-    if (_lastTint != tint || _lastTextColor != textColor || _lastPlaceholderColor != placeholderColor || _lastCancelButtonColor != cancelButtonColor || _lastIconColor != iconColor) {
-      await ch.invokeMethod('setStyle', {'tint': tint, 'textColor': textColor, 'placeholderColor': placeholderColor, 'cancelButtonColor': cancelButtonColor, 'iconColor': iconColor});
+    if (_lastTint != tint ||
+        _lastTextColor != textColor ||
+        _lastPlaceholderColor != placeholderColor ||
+        _lastCancelButtonColor != cancelButtonColor ||
+        _lastIconColor != iconColor) {
+      await ch.invokeMethod('setStyle', {
+        'tint': tint,
+        'textColor': textColor,
+        'placeholderColor': placeholderColor,
+        'cancelButtonColor': cancelButtonColor,
+        'iconColor': iconColor,
+      });
       _lastTint = tint;
       _lastTextColor = textColor;
       _lastPlaceholderColor = placeholderColor;

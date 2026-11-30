@@ -111,11 +111,7 @@ void main() {
   // `reassemble()`, `didUpdateWidget`, and a non-zero/last-tab
   // `currentIndex` never crash and never call `onTabSelected` on their own.
   group('LiquidGlassTabBar hot-reload / reassemble regression coverage', () {
-    Widget buildTabBar({
-      required int currentIndex,
-      required ValueChanged<int> onTabSelected,
-      int itemCount = 3,
-    }) {
+    Widget buildTabBar({required int currentIndex, required ValueChanged<int> onTabSelected, int itemCount = 3}) {
       return MaterialApp(
         home: Scaffold(
           body: Center(
@@ -124,10 +120,7 @@ void main() {
               child: LiquidGlassTabBar(
                 items: List.generate(
                   itemCount,
-                  (i) => LiquidGlassTabItem(
-                    icon: NativeLiquidGlassIcon.iconData(Icons.home_outlined),
-                    label: 'Tab $i',
-                  ),
+                  (i) => LiquidGlassTabItem(icon: NativeLiquidGlassIcon.iconData(Icons.home_outlined), label: 'Tab $i'),
                 ),
                 currentIndex: currentIndex,
                 onTabSelected: onTabSelected,
@@ -141,15 +134,17 @@ void main() {
     testWidgets('renders empty fallback with a non-zero currentIndex, never fires onTabSelected', (tester) async {
       var selectedCount = 0;
 
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 2, onTabSelected: (_) => selectedCount++),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 2, onTabSelected: (_) => selectedCount++));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.text('Tab 0'), findsNothing);
       expect(find.text('Tab 2'), findsNothing);
-      expect(selectedCount, 0, reason: 'no native platform view exists on this host; nothing should invoke onTabSelected');
+      expect(
+        selectedCount,
+        0,
+        reason: 'no native platform view exists on this host; nothing should invoke onTabSelected',
+      );
     });
 
     testWidgets('currentIndex pinned to the last tab never leaks an index-0 callback', (tester) async {
@@ -158,9 +153,7 @@ void main() {
       // the real selection.
       final observedIndices = <int>[];
 
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 3, itemCount: 4, onTabSelected: observedIndices.add),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 3, itemCount: 4, onTabSelected: observedIndices.add));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -179,12 +172,12 @@ void main() {
     // `_LiquidGlassTabBarState`) is both safe to run here and the more
     // accurate simulation of the production mechanism described at the top
     // of this group.
-    testWidgets('tearing down and remounting the tab bar (as hot reload does) never fires onTabSelected', (tester) async {
+    testWidgets('tearing down and remounting the tab bar (as hot reload does) never fires onTabSelected', (
+      tester,
+    ) async {
       final observedIndices = <int>[];
 
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 2, onTabSelected: observedIndices.add),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 2, onTabSelected: observedIndices.add));
       await tester.pumpAndSettle();
       expect(observedIndices, isEmpty);
 
@@ -194,14 +187,13 @@ void main() {
       // platform view from scratch.
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 2, onTabSelected: observedIndices.add),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 2, onTabSelected: observedIndices.add));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(
-        observedIndices, isEmpty,
+        observedIndices,
+        isEmpty,
         reason: 'remounting after teardown must not synthesize a tab selection on its own',
       );
     });
@@ -209,17 +201,13 @@ void main() {
     testWidgets('repeated teardown/remount cycles stay stable across multiple simulated hot reloads', (tester) async {
       final observedIndices = <int>[];
 
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 1, onTabSelected: observedIndices.add),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 1, onTabSelected: observedIndices.add));
       await tester.pumpAndSettle();
 
       for (var i = 0; i < 3; i++) {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
-        await tester.pumpWidget(
-          buildTabBar(currentIndex: 1, onTabSelected: observedIndices.add),
-        );
+        await tester.pumpWidget(buildTabBar(currentIndex: 1, onTabSelected: observedIndices.add));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'teardown/remount cycle #$i must not throw');
       }
@@ -228,21 +216,19 @@ void main() {
       expect(find.text('Tab 1'), findsNothing);
     });
 
-    testWidgets('changing currentIndex via didUpdateWidget does not crash without a live native channel', (tester) async {
+    testWidgets('changing currentIndex via didUpdateWidget does not crash without a live native channel', (
+      tester,
+    ) async {
       final observedIndices = <int>[];
 
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 0, onTabSelected: observedIndices.add),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 0, onTabSelected: observedIndices.add));
       await tester.pumpAndSettle();
 
       // Rebuild with a new `currentIndex`, exercising
       // `_LiquidGlassTabBarState.didUpdateWidget`'s
       // `_syncNativeSelectedIndex` branch, which is a no-op when
       // `_nativeChannel` was never established (fallback path).
-      await tester.pumpWidget(
-        buildTabBar(currentIndex: 2, onTabSelected: observedIndices.add),
-      );
+      await tester.pumpWidget(buildTabBar(currentIndex: 2, onTabSelected: observedIndices.add));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -429,8 +415,15 @@ void main() {
           body: Center(
             child: Column(
               children: [
-                LiquidGlassButton(label: 'Continue', onPressed: null, icon: const NativeLiquidGlassIcon.iconData(Icons.arrow_forward_rounded)),
-                LiquidGlassButton.icon(onPressed: null, icon: const NativeLiquidGlassIcon.iconData(Icons.favorite_border_rounded)),
+                LiquidGlassButton(
+                  label: 'Continue',
+                  onPressed: null,
+                  icon: const NativeLiquidGlassIcon.iconData(Icons.arrow_forward_rounded),
+                ),
+                LiquidGlassButton.icon(
+                  onPressed: null,
+                  icon: const NativeLiquidGlassIcon.iconData(Icons.favorite_border_rounded),
+                ),
               ],
             ),
           ),

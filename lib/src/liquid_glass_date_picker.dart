@@ -1,23 +1,9 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
-
-/// Gesture factories for the native date picker's `UiKitView`.
-///
-/// The picker needs taps (compact-style popover trigger, inline-style
-/// day buttons) *and* vertical drags (wheel-style spinners). Declaring
-/// both up-front prevents Flutter from buffering/cancelling the scroll
-/// mid-gesture, which would leave a wheel stuck between values.
-final Set<Factory<OneSequenceGestureRecognizer>> _datePickerGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{
-      Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-      Factory<VerticalDragGestureRecognizer>(() => VerticalDragGestureRecognizer()),
-      Factory<HorizontalDragGestureRecognizer>(() => HorizontalDragGestureRecognizer()),
-    };
 
 /// Mode of the date picker.
 enum LiquidGlassDatePickerMode {
@@ -49,26 +35,28 @@ class LiquidGlassDatePickerController extends ChangeNotifier {
 
   /// Set the date programmatically.
   Future<void> setDate(DateTime date, {bool animated = false}) async {
-    await _channel?.invokeMethod<void>('setDate', {'date': date.millisecondsSinceEpoch, 'animated': animated});
+    await _channel.call<void>('setDate', {'date': date.millisecondsSinceEpoch, 'animated': animated});
   }
 
   /// Set minimum date.
   Future<void> setMinimumDate(DateTime date) async {
-    await _channel?.invokeMethod<void>('setMinimumDate', {'date': date.millisecondsSinceEpoch});
+    await _channel.call<void>('setMinimumDate', {'date': date.millisecondsSinceEpoch});
   }
 
   /// Set maximum date.
   Future<void> setMaximumDate(DateTime date) async {
-    await _channel?.invokeMethod<void>('setMaximumDate', {'date': date.millisecondsSinceEpoch});
+    await _channel.call<void>('setMaximumDate', {'date': date.millisecondsSinceEpoch});
   }
 }
 
-/// A native iOS date picker (UIDatePicker) with Liquid Glass effects on iOS 26+.
+/// A native `UIDatePicker` for dates, times or both, in compact, inline or
+/// wheels style.
 ///
-/// Supports date, time, and dateAndTime modes with
-/// compact, inline, or wheels styles.
+/// [initialDate] is only used when the picker is created; use a [controller] to
+/// change the date afterwards.
 ///
-/// On non-iOS platforms, falls back to [showDatePicker] / [showTimePicker].
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own control.
 class LiquidGlassDatePicker extends StatefulWidget {
   /// The initial date.
   final DateTime initialDate;
@@ -118,128 +106,54 @@ class LiquidGlassDatePicker extends StatefulWidget {
   State<LiquidGlassDatePicker> createState() => _LiquidGlassDatePickerState();
 }
 
-class _LiquidGlassDatePickerState extends State<LiquidGlassDatePicker> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassDatePickerState extends State<LiquidGlassDatePicker>
+    with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  int? _lastMode;
-  int? _lastStyle;
-  int? _lastMinDate;
-  int? _lastMaxDate;
-  int? _lastMinuteInterval;
-  int? _lastColor;
+  String get viewType => 'liquid-glass-date-picker-view';
 
   @override
-  void initState() {
-    super.initState();
-    _bindController();
-  }
+  Map<String, Object?> get creationOnlyParams => {'initialDate': widget.initialDate.millisecondsSinceEpoch};
+
+  @override
+  NativeGlassProps get nativeProps => {
+    'updateConfig': {'mode': widget.mode.index, 'style': widget.style.index, 'minuteInterval': widget.minuteInterval},
+    'setLimits': {
+      'minimumDate': widget.minimumDate?.millisecondsSinceEpoch,
+      'maximumDate': widget.maximumDate?.millisecondsSinceEpoch,
+    },
+    'setColor': {'color': widget.color?.toARGB32()},
+  };
 
   @override
   void didUpdateWidget(covariant LiquidGlassDatePicker oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      _bindController();
+      if (identical(oldWidget.controller?._channel, nativeChannel)) oldWidget.controller?._channel = null;
+      widget.controller?._channel = nativeChannel;
     }
-    _syncPropsToNativeIfNeeded();
-  }
-
-  void _bindController() {
-    widget.controller?._channel = _nativeChannel;
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (!mounted) return;
-    if (call.method == 'dateChanged') {
-      final millis = call.arguments as int;
-      widget.onDateChanged(DateTime.fromMillisecondsSinceEpoch(millis));
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-date-picker-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    widget.controller?._channel = channel;
-    _lastMode = widget.mode.index;
-    _lastStyle = widget.style.index;
-    _lastMinDate = widget.minimumDate?.millisecondsSinceEpoch;
-    _lastMaxDate = widget.maximumDate?.millisecondsSinceEpoch;
-    _lastMinuteInterval = widget.minuteInterval;
-    _lastColor = widget.color?.toARGB32();
-    syncGlassRouteVisibility();
   }
 
   @override
+  void onNativeViewCreated(MethodChannel channel) => widget.controller?._channel = channel;
+
+  @override
   void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
+    if (identical(widget.controller?._channel, nativeChannel)) widget.controller?._channel = null;
     super.dispose();
   }
 
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    final minDate = widget.minimumDate?.millisecondsSinceEpoch;
-    final maxDate = widget.maximumDate?.millisecondsSinceEpoch;
-    final color = widget.color?.toARGB32();
-
-    if (widget.mode.index != _lastMode ||
-        widget.style.index != _lastStyle ||
-        widget.minuteInterval != _lastMinuteInterval) {
-      // Mode/style/interval change requires full config update
-      await ch.invokeMethod('updateConfig', _buildCreationParams());
-      _lastMode = widget.mode.index;
-      _lastStyle = widget.style.index;
-      _lastMinuteInterval = widget.minuteInterval;
-      _lastMinDate = minDate;
-      _lastMaxDate = maxDate;
-      _lastColor = color;
-      return;
-    }
-
-    if (minDate != _lastMinDate) {
-      await ch.invokeMethod('setMinimumDate', {'date': minDate});
-      _lastMinDate = minDate;
-    }
-    if (maxDate != _lastMaxDate) {
-      await ch.invokeMethod('setMaximumDate', {'date': maxDate});
-      _lastMaxDate = maxDate;
-    }
-    if (color != _lastColor) {
-      await ch.invokeMethod('setColor', {'color': color});
-      _lastColor = color;
-    }
-  }
-
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'initialDate': widget.initialDate.millisecondsSinceEpoch,
-      'mode': widget.mode.index,
-      'style': widget.style.index,
-      'minimumDate': widget.minimumDate?.millisecondsSinceEpoch,
-      'maximumDate': widget.maximumDate?.millisecondsSinceEpoch,
-      'minuteInterval': widget.minuteInterval,
-      'color': widget.color?.toARGB32(),
-    };
+  @override
+  void onNativeCall(MethodCall call) {
+    if (call.method != 'dateChanged') return;
+    widget.onDateChanged(DateTime.fromMillisecondsSinceEpoch(call.arguments as int));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return SizedBox(
-        height: widget.height,
-        child: UiKitView(
-          viewType: 'liquid-glass-date-picker-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: _datePickerGestureRecognizers,
-        ),
-      );
-    }
-
-    return const SizedBox();
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    return SizedBox(
+      height: widget.height,
+      child: buildNativeView(gestureRecognizers: NativeGlassGestures.tapAndDrag),
+    );
   }
 }

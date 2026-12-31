@@ -35,23 +35,6 @@ class _LiquidGlassSheetPreviewPageState extends State<LiquidGlassSheetPreviewPag
       detents: _detents.isNotEmpty ? _detents : [LiquidGlassSheetDetent.medium],
       prefersGrabberVisible: _prefersGrabberVisible,
       isModal: _isModal,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Custom sheet body content. Can include any widget.'),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: () {
-                _activeHandle?.dismiss();
-                _activeHandle = null;
-              },
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

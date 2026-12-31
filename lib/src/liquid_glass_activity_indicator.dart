@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
 /// Style of the native iOS activity indicator.
@@ -13,11 +13,10 @@ enum LiquidGlassActivityIndicatorStyle {
   large,
 }
 
-/// A native iOS activity indicator (UIActivityIndicatorView) with Liquid Glass
-/// effects on iOS 26+.
+/// A native `UIActivityIndicatorView`.
 ///
-/// On iOS, this renders a native `UIActivityIndicatorView` through `UiKitView`.
-/// On non-iOS platforms, falls back to Flutter's [CircularProgressIndicator].
+/// Below iOS 26 and on other platforms, a spinner drawn by Flutter is shown
+/// instead.
 class LiquidGlassActivityIndicator extends StatefulWidget {
   /// Whether the indicator is animating.
   final bool animating;
@@ -47,76 +46,29 @@ class LiquidGlassActivityIndicator extends StatefulWidget {
   State<LiquidGlassActivityIndicator> createState() => _LiquidGlassActivityIndicatorState();
 }
 
-class _LiquidGlassActivityIndicatorState extends State<LiquidGlassActivityIndicator> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassActivityIndicatorState extends State<LiquidGlassActivityIndicator>
+    with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  bool? _lastAnimating;
-  int? _lastColor;
+  String get viewType => 'liquid-glass-activity-indicator-view';
 
   @override
-  void didUpdateWidget(covariant LiquidGlassActivityIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncPropsToNativeIfNeeded();
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    try {
-      if (_lastAnimating != widget.animating) {
-        await ch.invokeMethod('setAnimating', {'animating': widget.animating});
-        _lastAnimating = widget.animating;
-      }
-      final color = widget.color?.toARGB32();
-      if (_lastColor != color) {
-        await ch.invokeMethod('setColor', {'color': color});
-        _lastColor = color;
-      }
-    } catch (_) {
-      // Native view may be torn down mid-sync (MissingPluginException /
-      // PlatformException); swallow so it doesn't surface as an unhandled
-      // async error.
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-activity-indicator-view/$viewId');
-    _nativeChannel = channel;
-    _lastAnimating = widget.animating;
-    _lastColor = widget.color?.toARGB32();
-    syncGlassRouteVisibility();
-  }
+  Map<String, Object?> get creationOnlyParams => {
+    'hidesWhenStopped': widget.hidesWhenStopped,
+    'style': widget.style.name,
+  };
 
   @override
-  void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'animating': widget.animating,
-      'hidesWhenStopped': widget.hidesWhenStopped,
-      'style': widget.style.name,
-      'color': widget.color?.toARGB32(),
-    };
-  }
+  NativeGlassProps get nativeProps => {
+    'setAnimating': {'animating': widget.animating},
+    'setColor': {'color': widget.color?.toARGB32()},
+  };
 
   @override
   Widget build(BuildContext context) {
     if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: UiKitView(
-          viewType: 'liquid-glass-activity-indicator-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-        ),
+      return SizedBox.square(
+        dimension: widget.size,
+        child: buildNativeView(key: ValueKey((widget.style, widget.hidesWhenStopped))),
       );
     }
 

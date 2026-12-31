@@ -24,7 +24,7 @@
 
 **What it costs — read this before you adopt it**
 
-- **iOS 26+ only for the glass look.** On older iOS the same UIKit controls render with their standard system appearance. On Android, web and desktop the widgets render **nothing** (an empty `SizedBox`), so gate them with [`NativeLiquidGlassUtils.supportsLiquidGlass`](#platform-support-and-fallbacks) and provide your own widget elsewhere.
+- **iOS 26+ only.** On older iOS, Android, web and desktop most widgets render **nothing** (an empty `SizedBox`), so gate them with [`NativeLiquidGlassUtils.supportsLiquidGlass`](#platform-support-and-fallbacks) and provide your own widget elsewhere.
 - **Platform views are not free.** Hosting a `UIView` inside Flutter has a whole-screen compositing cost. One bar or a couple of controls per screen is fine; one per list row is not. See [Performance](#performance).
 - **Glass over Flutter overlays needs care.** A native view sits above Flutter's surface. The package hides glass automatically around route pushes and popups; single-route transitions (tab switches) need the manual hook. See [Overlay suppression](#overlay-suppression).
 
@@ -32,7 +32,7 @@
 
 ```yaml
 dependencies:
-  native_liquid_glass: ^0.3.0
+  native_liquid_glass: ^0.4.0
 ```
 
 ```dart
@@ -74,7 +74,7 @@ class _HomePageState extends State<HomePage> {
 }
 ```
 
-**Requirements:** Flutter 3.41.2+, iOS/iPadOS 26.0+ for Liquid Glass (older iOS falls back to standard system styling). Works with both **CocoaPods** (default) and **Swift Package Manager** (`ios/native_liquid_glass/Package.swift`, Flutter 3.19+). No native setup steps.
+**Requirements:** Flutter 3.41.2+, iOS/iPadOS 26.0+ for the native views (apps can still target older iOS). Works with both **Swift Package Manager** and **CocoaPods**, with no native dependencies and no native setup steps.
 
 ## Widgets
 
@@ -83,14 +83,15 @@ class _HomePageState extends State<HomePage> {
 | [`LiquidGlassTabBar`](#liquidglasstabbar) | `UITabBarController` |
 | [`LiquidGlassButton`](#liquidglassbutton) | `UIButton` with glass configurations |
 | [`LiquidGlassButtonGroup`](#liquidglassbuttongroup) | Row/column of `UIButton`s with unified glass blending |
+| [`LiquidGlassLayer`](#liquidglasslayer) | One `UIGlassContainerEffect` view for many containers |
 | [`LiquidGlassContainer`](#liquidglasscontainer) | Glass-effect `UIView` with custom shapes, animated transitions, and interactive press |
 | [`LiquidGlassNavigationBar`](#liquidglassnavigationbar) | `UINavigationBar` |
 | [`LiquidGlassToolbar`](#liquidglasstoolbar) | `UIToolbar` |
 | [`LiquidGlassSearchBar`](#search) | Expandable `UISearchTextField` |
-| [`LiquidGlassSearchScaffold`](#search) | Full-screen scaffold with native tab bar + `UISearchTab` |
 | [`LiquidGlassToggle`](#controls) | `UISwitch` |
 | [`LiquidGlassSlider`](#controls) | `UISlider` |
 | [`LiquidGlassStepper`](#controls) | `UIStepper` |
+| [`LiquidGlassPageControl`](#controls) | `UIPageControl` |
 | [`LiquidGlassSegmentedControl`](#controls) | `UISegmentedControl` |
 | [`LiquidGlassColorPicker`](#pickers) | `UIColorWell` |
 | [`LiquidGlassDatePicker`](#pickers) | `UIDatePicker` |
@@ -153,6 +154,27 @@ LiquidGlassTabBar(
 )
 ```
 
+`accessory` adds a strip of glass above the bar, like the mini player in Music:
+
+```dart
+LiquidGlassTabBar(
+  // ...
+  accessory: LiquidGlassTabAccessory(
+    title: 'Now Playing',
+    subtitle: 'Artist',
+    icon: const NativeLiquidGlassIcon.sfSymbol('music.note'),
+    onTap: openPlayer,
+    actions: [
+      LiquidGlassTabAccessoryAction(
+        icon: const NativeLiquidGlassIcon.sfSymbol('play.fill'),
+        semanticLabel: 'Play',
+        onPressed: play,
+      ),
+    ],
+  ),
+)
+```
+
 ### LiquidGlassButton
 
 ```dart
@@ -169,6 +191,7 @@ LiquidGlassButton.icon(
   onPressed: () {},
   icon: NativeLiquidGlassIcon.sfSymbol('heart.fill'),
   tint: const Color(0xFFFF375F),
+  tooltip: 'Like', // what VoiceOver reads
   size: 50,
 )
 ```
@@ -261,6 +284,24 @@ LiquidGlassContainer(
 )
 ```
 
+### LiquidGlassLayer
+
+Every `LiquidGlassContainer` normally hosts its own native view. Wrap several in a `LiquidGlassLayer` and they share **one**, which the system also renders in a single glass pass. Shapes closer than `spacing` flow into each other.
+
+```dart
+SingleChildScrollView(
+  child: LiquidGlassLayer( // inside the scroll view, so both move together
+    child: Column(
+      children: [
+        for (final item in items) LiquidGlassContainer(child: ItemCard(item)),
+      ],
+    ),
+  ),
+)
+```
+
+The glass is painted behind the layer's child, so anything opaque painted under a container hides its glass. Containers inside a scrollable *within* the layer host their own view.
+
 ### LiquidGlassNavigationBar
 
 ```dart
@@ -273,7 +314,10 @@ LiquidGlassNavigationBar(
       label: 'Back',
     ),
   ],
-  trailingItems: const [LiquidGlassNavBarItem(id: 'done', label: 'Done')],
+  trailingItems: const [
+    LiquidGlassNavBarItem(id: 'inbox', icon: NativeLiquidGlassIcon.sfSymbol('tray'), label: 'Inbox', badgeValue: '3'),
+    LiquidGlassNavBarItem(id: 'done', label: 'Done', isProminent: true),
+  ],
   // Optional. Null (default) follows the device appearance; pass the app
   // theme's brightness if your app drives its own ThemeMode.
   brightness: Theme.of(context).brightness,
@@ -312,7 +356,12 @@ LiquidGlassSegmentedControl(
   selectedIndex: _period,
   onValueChanged: (i) => setState(() => _period = i),
 )
+
+// Page control
+LiquidGlassPageControl(pageCount: 5, currentPage: _page, onPageChanged: goToPage)
 ```
+
+Toggle, stepper and segmented control are controlled widgets: if you don't rebuild with the new value, the control goes back to the old one.
 
 ### Search
 
@@ -324,8 +373,6 @@ LiquidGlassSearchBar(
   onSubmitted: (query) {},
 )
 ```
-
-`LiquidGlassSearchScaffold` wraps a native tab bar with an inline `UISearchTab` for full-screen search layouts; see `example/lib/pages/liquid_glass_search_scaffold_preview_page.dart`.
 
 ### Pickers
 
@@ -359,7 +406,7 @@ LiquidGlassMenu(
 )
 ```
 
-The trigger is a plain system `UIButton`; the Liquid Glass look belongs to the system menu popup that UIKit presents. Use **one trigger per screen** — multiple instances (e.g. one per `ListView` row) interfere with each other, because the native menu interaction competes with Flutter's gesture arena ([#11](https://github.com/tienanh306201z/native_liquid_glass/issues/11)). For per-row menus, use `PopupMenuButton` or `CupertinoContextMenu`.
+The menu is always glass. The trigger is a plain system button by default; pass `style: LiquidGlassMenuStyle.glass` for a glass one. Use **one trigger per screen** — multiple instances (e.g. one per `ListView` row) interfere with each other, because the native menu interaction competes with Flutter's gesture arena ([#11](https://github.com/tienanh306201z/native_liquid_glass/issues/11)). For per-row menus, use `PopupMenuButton` or `CupertinoContextMenu`.
 
 ### Modals
 
@@ -379,16 +426,20 @@ final actionId = await LiquidGlassAlert.show(
 LiquidGlassSheet.show(
   context: context,
   title: 'Options',
-  detents: [LiquidGlassSheetDetent.medium],
+  message: 'Pick what to do next.',
+  detents: [LiquidGlassSheetDetent.fit],
 );
 
 // Popover
 LiquidGlassPopover.show(
   context: context,
-  builder: (_) => const Text('Popover content'),
+  title: 'Tip',
+  message: 'Long-press to reorder.',
   anchorRect: Offset.zero & const Size(50, 50),
 );
 ```
+
+Sheets and popovers show a title and a message drawn by UIKit. A native sheet cannot host Flutter widgets: use `showModalBottomSheet` for custom content.
 
 ### Indicators
 
@@ -415,9 +466,8 @@ On iOS, source resolution priority is **asset → IconData → SF Symbol**.
 ### Platform support and fallbacks
 
 - **iOS 26+**: full Liquid Glass.
-- **iOS < 26**: the same UIKit controls with their standard system appearance — functional, just not glass.
 - **Foldables (iPhone Duo)**: works folded and unfolded with no extra setup. Widgets re-lay out live when the device is folded or unfolded, and `LiquidGlassTabBar` stays a bottom bar on the wide inner display (UIKit does not turn it into an iPad-style top bar or sidebar). Verified on the iOS 27.2 iPhone Duo simulator.
-- **Android / web / desktop**: the widgets render an empty `SizedBox` and take no layout space. Branch on the qualification check and supply your own widget:
+- **Older iOS, Android, web, desktop**: the widgets render an empty `SizedBox` and take no layout space. The exceptions are `LiquidGlassContainer` and `LiquidGlassLayer`, which show their child without glass, and the stepper, progress view and activity indicator, which Flutter draws. For everything else, branch on the qualification check and supply your own widget:
 
 ```dart
 if (NativeLiquidGlassUtils.supportsLiquidGlass) {
@@ -470,9 +520,9 @@ Every widget in this package is a real `UIView` hosted through Flutter's `UiKitV
 
 What helps in practice:
 
-- One or two platform views per screen, not one per list row. Prefer Flutter widgets for anything that repeats.
+- One or two platform views per screen, not one per list row. Put repeated `LiquidGlassContainer`s in a [`LiquidGlassLayer`](#liquidglasslayer) and neighbouring buttons in a `LiquidGlassButtonGroup`: each is a single native view.
 - Nothing painted over the glass view. If content must scroll under a bottom bar, make sure it is *under* it in paint order, not over it.
-- Measure with the DevTools performance overlay / timeline on a **release** build on a device; simulator and debug numbers are not representative for platform views.
+- Measure with the DevTools performance overlay / timeline on a **release** build on a device; simulator and debug numbers are not representative for platform views. `flutter run --profile -t lib/benchmark.dart` in `example/` prints creation, mount and scroll timings.
 
 If a page is noticeably janky with a glass bar and smooth without it, and none of the above applies, please open an issue with a DevTools timeline capture.
 
@@ -480,7 +530,7 @@ If a page is noticeably janky with a glass bar and smooth without it, and none o
 
 - Tab bar background, shadow, and badge styling are system-driven by design.
 - `LiquidGlassMenu` is meant for one trigger per screen; multiple triggers interfere ([#11](https://github.com/tienanh306201z/native_liquid_glass/issues/11)).
-- Widgets with non-SF-Symbol icons rasterize or load the asset asynchronously before the platform view appears; a same-size placeholder is shown meanwhile.
+- Icons other than SF Symbols are loaded or rasterized asynchronously the first time they are used and appear a moment later. After that they are cached.
 
 ## Extras
 
@@ -583,7 +633,7 @@ Leading whitespace, newlines, comments, or stray characters before the first `M`
 
 Each widget creates a `UiKitView` that Flutter embeds into the render tree. The iOS plugin registers a native `FlutterPlatformViewFactory` for each view type. Initial configuration is passed through `creationParams`; subsequent changes are pushed over a per-view `FlutterMethodChannel`.
 
-On iOS 26+, all native UIKit controls automatically receive Apple's Liquid Glass styling. On older iOS versions, the same controls render with their standard system appearance.
+On iOS 26+, all native UIKit controls automatically receive Apple's Liquid Glass styling. On older iOS versions no native view is created.
 
 ## Contributing
 

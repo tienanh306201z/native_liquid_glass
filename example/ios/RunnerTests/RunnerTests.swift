@@ -1,24 +1,13 @@
 import Flutter
+import SwiftUI
 import UIKit
 import XCTest
-
 
 @testable import native_liquid_glass
 
 // This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
 //
 // See https://developer.apple.com/documentation/xctest for more information about using XCTest.
-
-class RunnerTests: XCTestCase {
-
-  // `testGetPlatformVersion` was removed here — it called
-  // `NativeLiquidGlassPlugin.handle(_:result:)`, a method-channel handler
-  // this plugin no longer implements (`register(with:)` only registers
-  // platform-view factories now; there is no `FlutterMethodCall` handling
-  // left to test). The test predated that refactor and no longer compiled.
-  // Out of scope for this change; flagged separately rather than replaced.
-
-}
 
 /// Records `onTabSelected`/`onActionButtonPressed` invocations from a
 /// `LiquidGlassNativeTabBarControllerView` under test.
@@ -45,6 +34,7 @@ private final class TabSelectionRecorder {
 // re-leaking the spurious index-0 notification. The app's navigation logic
 // reads that as "user tapped tab 0" and pops the stack back to the first
 // screen.
+@available(iOS 26.0, *)
 final class LiquidGlassNativeTabBarControllerViewSelectionTests: XCTestCase {
 
   private func makeConfig(
@@ -61,7 +51,7 @@ final class LiquidGlassNativeTabBarControllerViewSelectionTests: XCTestCase {
 
     var args: [String: Any] = [
       "tabs": tabs,
-      "currentIndex": currentIndex,
+      "index": currentIndex,
     ]
 
     if withActionButton {
@@ -301,19 +291,20 @@ final class LiquidGlassNativeTabBarControllerViewSelectionTests: XCTestCase {
   }
 }
 
-// MARK: - LiquidGlassNavigationBarConfig.LabelStyle color decoding
+// MARK: - LiquidGlassLabelStyle color decoding
 //
 // `titleTextStyle.color` support: the Dart side forwards `TextStyle.color` as
 // an ARGB32 int under the `color` key; the native side must decode it into a
 // `.foregroundColor` title attribute and treat a color-only style as a real
 // style rather than "no style".
+@available(iOS 26.0, *)
 final class LiquidGlassNavigationBarLabelStyleTests: XCTestCase {
 
 
   func testLabelStyleDecodesColorIntoForegroundColorAttribute() {
     // ARGB32 for opaque #FF6B6B.
     let argb = 0xFFFF6B6B
-    let style = LiquidGlassNavigationBarConfig.LabelStyle(arguments: ["color": argb])
+    let style = LiquidGlassLabelStyle(arguments: ["color": argb])
 
     XCTAssertNotNil(style)
     let color = style?.colorAttributes[.foregroundColor] as? UIColor
@@ -331,7 +322,7 @@ final class LiquidGlassNavigationBarLabelStyleTests: XCTestCase {
     // Regression: before `color` support, a title-style map with only a
     // color and no font properties would be treated as "no style" and
     // dropped entirely.
-    let style = LiquidGlassNavigationBarConfig.LabelStyle(arguments: ["color": 0xFF000000])
+    let style = LiquidGlassLabelStyle(arguments: ["color": 0xFF000000])
 
     XCTAssertNotNil(style)
     XCTAssertNil(style?.fontSize)
@@ -341,14 +332,14 @@ final class LiquidGlassNavigationBarLabelStyleTests: XCTestCase {
   }
 
   func testLabelStyleWithoutColorHasNoForegroundColorAttribute() {
-    let style = LiquidGlassNavigationBarConfig.LabelStyle(arguments: ["fontSize": 20])
+    let style = LiquidGlassLabelStyle(arguments: ["fontSize": 20])
 
     XCTAssertNotNil(style)
     XCTAssertTrue(style?.colorAttributes.isEmpty ?? false)
   }
 
   func testLabelStyleReturnsNilForEmptyArguments() {
-    let style = LiquidGlassNavigationBarConfig.LabelStyle(arguments: [:])
+    let style = LiquidGlassLabelStyle(arguments: [:])
     XCTAssertNil(style)
   }
 }
@@ -369,6 +360,7 @@ private final class NoopBinaryMessenger: NSObject, FlutterBinaryMessenger {
   func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
 }
 
+@available(iOS 26.0, *)
 final class LiquidGlassNavigationBarBrightnessTests: XCTestCase {
 
   private func makeView(args: [String: Any]) -> LiquidGlassNavigationBarPlatformView {
@@ -384,11 +376,15 @@ final class LiquidGlassNavigationBarBrightnessTests: XCTestCase {
     view.view().subviews.compactMap { $0 as? UINavigationBar }.first
   }
 
+  private static func style(_ value: String?) -> UIUserInterfaceStyle {
+    LiquidGlassArguments(value.map { ["brightness": $0] }).interfaceStyle("brightness")
+  }
+
   func testDecodeUserInterfaceStyle() {
-    XCTAssertEqual(LiquidGlassNavigationBarPlatformView.decodeUserInterfaceStyle(from: "dark"), .dark)
-    XCTAssertEqual(LiquidGlassNavigationBarPlatformView.decodeUserInterfaceStyle(from: "light"), .light)
-    XCTAssertEqual(LiquidGlassNavigationBarPlatformView.decodeUserInterfaceStyle(from: nil), .unspecified)
-    XCTAssertEqual(LiquidGlassNavigationBarPlatformView.decodeUserInterfaceStyle(from: "auto"), .unspecified)
+    XCTAssertEqual(Self.style("dark"), .dark)
+    XCTAssertEqual(Self.style("light"), .light)
+    XCTAssertEqual(Self.style(nil), .unspecified)
+    XCTAssertEqual(Self.style("auto"), .unspecified)
   }
 
   func testInit_appliesBrightnessFromCreationParams_toContainerAndBar() {
@@ -409,6 +405,10 @@ final class LiquidGlassNavigationBarBrightnessTests: XCTestCase {
     // The whole point: with the app dark, the default title color must
     // resolve to the dark-mode label color even if the device is light.
     let view = makeView(args: ["title": "Inbox", "brightness": "dark"])
+    // Traits only resolve once the view is in a window.
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 100))
+    window.addSubview(view.view())
+    view.view().updateTraitsIfNeeded()
     let traits = view.view().traitCollection
     XCTAssertEqual(traits.userInterfaceStyle, .dark)
 
@@ -419,3 +419,139 @@ final class LiquidGlassNavigationBarBrightnessTests: XCTestCase {
   }
 }
 
+
+// MARK: - Issue #27: safe area must not move platform-view content
+
+@available(iOS 26.0, *)
+final class LiquidGlassSafeAreaTests: XCTestCase {
+
+  /// Every SwiftUI-backed view has to use this host: a stock
+  /// `UIHostingController` moves content that overlaps the window's safe area.
+  /// The misplacement itself needs a real rotation, so this pins the mechanism.
+  func testHostingController_ignoresTheSafeArea() {
+    XCTAssertTrue(UIHostingController(rootView: Color.red).safeAreaRegions.contains(.container))
+    XCTAssertTrue(LiquidGlassHostingController(rootView: Color.red).safeAreaRegions.isEmpty)
+  }
+}
+
+// MARK: - Shared native layer
+
+@available(iOS 26.0, *)
+final class LiquidGlassSharedLayerTests: XCTestCase {
+
+  private func call(_ view: LiquidGlassPlatformView, _ method: String, _ args: [String: Any]) {
+    view.handle(method, LiquidGlassArguments(args)) { _ in }
+  }
+
+  func testArgbRoundTrip_isLossless() {
+    for argb in [0xFF00_0000, 0xFF12_3456, 0x80FE_DCBA, 0x0101_0101] {
+      XCTAssertEqual(UIColor(argb: argb).argb, argb)
+    }
+  }
+
+  func testLabelStyle_ofUnknownFamily_keepsTheWeight() throws {
+    let style = try XCTUnwrap(LiquidGlassLabelStyle(arguments: ["fontFamily": "Nope", "fontWeight": 700]))
+    XCTAssertEqual(style.resolvedFont(), .systemFont(ofSize: 17, weight: .bold))
+  }
+
+  func testEveryView_isDeallocatedAfterUse() {
+    let types: [LiquidGlassPlatformView.Type] = [
+      LiquidGlassActivityIndicatorPlatformView.self, LiquidGlassButtonPlatformView.self,
+      LiquidGlassButtonGroupPlatformView.self, LiquidGlassColorPickerPlatformView.self,
+      LiquidGlassContainerPlatformView.self, LiquidGlassDatePickerPlatformView.self,
+      LiquidGlassLayerPlatformView.self, LiquidGlassMenuPlatformView.self,
+      LiquidGlassNavigationBarPlatformView.self, LiquidGlassPageControlPlatformView.self,
+      LiquidGlassProgressViewPlatformView.self, LiquidGlassSearchBarPlatformView.self,
+      LiquidGlassSegmentedControlPlatformView.self, LiquidGlassSliderPlatformView.self,
+      LiquidGlassStepperPlatformView.self, LiquidGlassTabBarPlatformView.self,
+      LiquidGlassTogglePlatformView.self, LiquidGlassToolbarPlatformView.self,
+    ]
+    for type in types {
+      weak var leaked: LiquidGlassPlatformView?
+      autoreleasepool {
+        let view = type.init(
+          frame: CGRect(x: 0, y: 0, width: 200, height: 60), viewId: 1, arguments: ["title": "T"],
+          messenger: NoopBinaryMessenger())
+        leaked = view
+      }
+      XCTAssertNil(leaked, "\(type) leaks")
+    }
+  }
+
+  func testButton_reportsRoomForItsLabel() throws {
+    func width(_ title: String) throws -> Double {
+      let view = LiquidGlassButtonPlatformView(
+        frame: CGRect(x: 0, y: 0, width: 44, height: 50), viewId: 1,
+        arguments: ["title": title, "sfSymbolName": "star", "height": 50], messenger: NoopBinaryMessenger())
+      var reply: Any?
+      view.handle("getIntrinsicSize", LiquidGlassArguments(nil)) { reply = $0 }
+      return try XCTUnwrap((reply as? [String: Double])?["width"])
+    }
+    let label = ("Get started now" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17)]).width
+    XCTAssertGreaterThan(try width("Get started now"), Double(label) + 32)
+    XCTAssertLessThan(try width("Go"), try width("Get started now"))
+  }
+
+  func testStepper_movesToADisjointRange() {
+    let view = LiquidGlassStepperPlatformView(
+      frame: .zero, viewId: 1, arguments: ["min": 0, "max": 10, "value": 5], messenger: NoopBinaryMessenger())
+    // UIKit throws if the minimum passes the maximum in between.
+    call(view, "setRange", ["min": 100, "max": 200, "step": 1])
+    call(view, "setRange", ["min": 0, "max": 10, "step": 1])
+    let stepper = view.view().subviews.first as? UIStepper
+    XCTAssertEqual(stepper?.minimumValue, 0)
+    XCTAssertEqual(stepper?.maximumValue, 10)
+  }
+
+  func testDatePicker_survivesEveryModeAndStyleChange() {
+    let view = LiquidGlassDatePickerPlatformView(
+      frame: .zero, viewId: 1, arguments: ["mode": 0, "style": 1], messenger: NoopBinaryMessenger())
+    for mode in 0...2 {
+      for style in 0...2 { call(view, "updateConfig", ["mode": mode, "style": style]) }
+    }
+    call(view, "setLimits", ["minimumDate": 0])
+    let picker = view.view().subviews.first as? UIDatePicker
+    XCTAssertNotNil(picker?.minimumDate)
+    call(view, "setLimits", ["minimumDate": NSNull()])
+    XCTAssertNil(picker?.minimumDate)
+  }
+
+  func testSegmentedControl_keepsSelection_whenLabelsChange() {
+    let view = LiquidGlassSegmentedControlPlatformView(
+      frame: .zero, viewId: 1, arguments: ["labels": ["A", "B", "C"], "selectedIndex": 2],
+      messenger: NoopBinaryMessenger())
+    let control = view.view().subviews.first as? UISegmentedControl
+    call(view, "updateSegments", ["labels": ["X", "Y", "Z"]])
+    XCTAssertEqual(control?.selectedSegmentIndex, 2)
+    call(view, "updateSegments", ["labels": ["X", "Y"]])
+    XCTAssertEqual(control?.selectedSegmentIndex, 1)
+  }
+
+  func testLayer_addsMovesAndRemovesShapes() throws {
+    let view = LiquidGlassLayerPlatformView(
+      frame: CGRect(x: 0, y: 0, width: 200, height: 200), viewId: 1, arguments: ["spacing": 8],
+      messenger: NoopBinaryMessenger())
+    let content = try XCTUnwrap(view.view().subviews.first as? UIVisualEffectView).contentView
+    let shape: [String: Any] = ["id": 1, "x": 10, "y": 20, "width": 100, "height": 50, "config": ["shape": "capsule"]]
+    call(view, "updateShapes", ["shapes": [shape]])
+    XCTAssertEqual(content.subviews.map(\.frame), [CGRect(x: 10, y: 20, width: 100, height: 50)])
+    call(view, "updateShapes", ["shapes": [["id": 1, "x": 0, "y": 0, "width": 40, "height": 40]]])
+    XCTAssertEqual(content.subviews.map(\.frame), [CGRect(x: 0, y: 0, width: 40, height: 40)])
+    call(view, "removeShapes", ["ids": [1]])
+    XCTAssertTrue(content.subviews.isEmpty)
+  }
+
+  func testTabBar_updatesInPlace() {
+    let tabs = [["label": "A", "sfSymbolName": "house"], ["label": "B", "sfSymbolName": "gear"]]
+    let config = LiquidGlassTabBarConfig(arguments: ["tabs": tabs, "index": 1])
+    let view = LiquidGlassNativeTabBarControllerView(config: config, onTabSelected: { _ in }, onActionButtonPressed: {})
+    view.updateBadges([["badgeValue": "3"], ["showBadge": true]].map { LiquidGlassArguments($0) })
+    XCTAssertEqual(view.tabBarController.tabs.map(\.badgeValue), ["3", ""])
+    view.setUserInterfaceStyle(.dark)
+    XCTAssertEqual(view.tabBarController.overrideUserInterfaceStyle, .dark)
+    view.setAccessory(.init(LiquidGlassArguments(["title": "Song"])), animated: false)
+    XCTAssertNotNil(view.tabBarController.bottomAccessory)
+    view.setAccessory(nil, animated: false)
+    XCTAssertNil(view.tabBarController.bottomAccessory)
+  }
+}

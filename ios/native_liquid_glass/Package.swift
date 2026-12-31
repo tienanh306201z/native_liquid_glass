@@ -10,15 +10,14 @@ let package = Package(
         .library(name: "native-liquid-glass", targets: ["native_liquid_glass"])
     ],
     dependencies: [
-        .package(url: "https://github.com/SVGKit/SVGKit", from: "3.0.0"),
+        .package(name: "FlutterFramework", path: "../FlutterFramework")
     ],
     targets: [
         .target(
             name: "native_liquid_glass",
             dependencies: [
-                .product(name: "SVGKit", package: "SVGKit"),
+                .product(name: "FlutterFramework", package: "FlutterFramework")
             ],
-            path: "Sources/native_liquid_glass",
             resources: [
                 .process("PrivacyInfo.xcprivacy"),
             ]

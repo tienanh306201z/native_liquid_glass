@@ -8,12 +8,13 @@ import 'liquid_glass_button_preview_page.dart';
 import 'liquid_glass_color_picker_preview_page.dart';
 import 'liquid_glass_container_preview_page.dart';
 import 'liquid_glass_date_picker_preview_page.dart';
+import 'liquid_glass_layer_preview_page.dart';
 import 'liquid_glass_menu_preview_page.dart';
 import 'liquid_glass_navigation_bar_preview_page.dart';
+import 'liquid_glass_page_control_preview_page.dart';
 import 'liquid_glass_popover_preview_page.dart';
 import 'liquid_glass_progress_view_preview_page.dart';
 import 'liquid_glass_search_bar_preview_page.dart';
-import 'liquid_glass_search_scaffold_preview_page.dart';
 import 'liquid_glass_segmented_control_preview_page.dart';
 import 'liquid_glass_sheet_preview_page.dart';
 import 'liquid_glass_slider_preview_page.dart';
@@ -192,12 +193,21 @@ class DemoCatalogPage extends StatelessWidget {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.tab_rounded),
-            title: const Text('LiquidGlassSearchScaffold preview'),
-            subtitle: const Text('Native UITabBarController with inline search'),
+            leading: const Icon(Icons.layers_outlined),
+            title: const Text('LiquidGlassLayer preview'),
+            subtitle: const Text('Many containers in one native view'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LiquidGlassSearchScaffoldPreviewPage(onThemeChanged: onThemeChanged)));
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LiquidGlassLayerPreviewPage(onThemeChanged: onThemeChanged)));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.more_horiz),
+            title: const Text('LiquidGlassPageControl preview'),
+            subtitle: const Text('Native page indicator'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LiquidGlassPageControlPreviewPage(onThemeChanged: onThemeChanged)));
             },
           ),
           ListTile(

@@ -1,265 +1,123 @@
 import Flutter
 import UIKit
 
-/// Platform-view bridge for native UINavigationBar with Liquid Glass effects.
-final class LiquidGlassNavigationBarPlatformView: NSObject, FlutterPlatformView {
-  private let containerView: UIView
-  private let navigationBar: UINavigationBar
-  private let methodChannel: FlutterMethodChannel
-  private var suppressObserver: GlassSuppressObserver?
-  private var currentTintColor: UIColor?
+/// Platform-view bridge for `UINavigationBar`.
+@available(iOS 26.0, *)
+final class LiquidGlassNavigationBarPlatformView: LiquidGlassPlatformView {
+  override class var viewType: String { "liquid-glass-navigation-bar-view" }
 
-  init(
-    frame: CGRect,
-    viewId: Int64,
-    arguments args: [String: Any]?,
-    messenger: FlutterBinaryMessenger
-  ) {
-    containerView = UIView(frame: frame)
-    containerView.backgroundColor = .clear
+  private let navigationBar = UINavigationBar()
+  private let item = UINavigationItem()
+  private var tintColor: UIColor?
 
-    navigationBar = UINavigationBar()
-    navigationBar.translatesAutoresizingMaskIntoConstraints = false
-
-    methodChannel = FlutterMethodChannel(
-      name: "liquid-glass-navigation-bar-view/\(viewId)",
-      binaryMessenger: messenger
-    )
-
-    super.init()
-    suppressObserver = GlassSuppressObserver(view: containerView)
-
-    applyUserInterfaceStyle(Self.decodeUserInterfaceStyle(from: args?["brightness"]))
-    configureBar(args: args)
-    setupMethodChannelHandler()
+  override func configure(_ args: LiquidGlassArguments) {
+    applyBrightness(args)
+    let usesLargeTitle = args.bool("largeTitle")
+    navigationBar.prefersLargeTitles = usesLargeTitle
+    item.largeTitleDisplayMode = usesLargeTitle ? .always : .never
+    applyTitle(args)
+    applyStyle(args)
+    applyItems(args)
+    navigationBar.items = [item]
+    embedFilling(navigationBar)
   }
 
-  /// Pins the bar to the Flutter app's brightness instead of the device
-  /// appearance. Without this the title, bar-button glyphs and the glass
-  /// background resolve their dynamic colors against the *device* style, so a
-  /// light-themed app on a dark device gets a white title on a light page.
-  /// Set on both the container and the bar so a Flutter push/pop (which
-  /// detaches and reattaches the platform view) can't re-resolve it.
-  private func applyUserInterfaceStyle(_ style: UIUserInterfaceStyle) {
+  override func handle(_ method: String, _ args: LiquidGlassArguments, result: @escaping FlutterResult) {
+    switch method {
+    case "setTitle":
+      applyTitle(args)
+    case "setStyle":
+      applyStyle(args)
+    case "setItems":
+      applyItems(args)
+    case "setBrightness":
+      applyBrightness(args)
+    default:
+      return result(FlutterMethodNotImplemented)
+    }
+    result(nil)
+  }
+
+  private func applyTitle(_ args: LiquidGlassArguments) {
+    item.title = args.raw["title"] as? String
+    item.subtitle = args.string("subtitle")
+  }
+
+  /// Pins the bar to the Flutter app's brightness instead of the device's.
+  /// Set on both views so a Flutter push/pop, which detaches and reattaches the
+  /// platform view, cannot re-resolve it.
+  private func applyBrightness(_ args: LiquidGlassArguments) {
+    let style = args.interfaceStyle("brightness")
     containerView.overrideUserInterfaceStyle = style
     navigationBar.overrideUserInterfaceStyle = style
   }
 
-  /// `"dark"` / `"light"` from Dart; anything else follows the system.
-  static func decodeUserInterfaceStyle(from value: Any?) -> UIUserInterfaceStyle {
-    switch value as? String {
-    case "dark": return .dark
-    case "light": return .light
-    default: return .unspecified
+  /// Always rebuilt from the system default, so clearing a property in Dart
+  /// restores the stock look.
+  private func applyStyle(_ args: LiquidGlassArguments) {
+    tintColor = args.color("tintColor")
+    navigationBar.tintColor = tintColor
+    let items = (item.leftBarButtonItems ?? []) + (item.rightBarButtonItems ?? [])
+    items.forEach { $0.tintColor = tintColor }
+
+    let background = args.color("backgroundColor")
+    let titleStyle = args.labelStyle("titleStyle")
+    guard background != nil || titleStyle != nil else {
+      navigationBar.standardAppearance = UINavigationBarAppearance()
+      navigationBar.scrollEdgeAppearance = nil
+      return
     }
-  }
-
-  func view() -> UIView {
-    containerView
-  }
-
-  private static func decodeColor(from value: Any?) -> UIColor? {
-    guard let numericValue = value as? NSNumber else { return nil }
-    let argb = UInt32(bitPattern: Int32(truncatingIfNeeded: numericValue.intValue))
-    let alpha = CGFloat((argb >> 24) & 0xFF) / 255.0
-    let red = CGFloat((argb >> 16) & 0xFF) / 255.0
-    let green = CGFloat((argb >> 8) & 0xFF) / 255.0
-    let blue = CGFloat(argb & 0xFF) / 255.0
-    return UIColor(red: red, green: green, blue: blue, alpha: alpha)
-  }
-
-  private func makeBarButtonItem(from dict: [String: Any]) -> UIBarButtonItem {
-    let id = (dict["id"] as? String) ?? ""
-    let sfSymbol = dict["sfSymbol"] as? String
-    let label = dict["label"] as? String
-    let iconSize = (dict["iconSize"] as? NSNumber)?.doubleValue
-
-    let item: UIBarButtonItem
-    if let sfSymbol {
-      let image: UIImage?
-      if let size = iconSize {
-        let cfg = UIImage.SymbolConfiguration(pointSize: size, weight: .regular)
-        image = UIImage(systemName: sfSymbol, withConfiguration: cfg)
-      } else {
-        image = UIImage(systemName: sfSymbol)
-      }
-      item = UIBarButtonItem(
-        image: image, style: .plain,
-        target: self, action: #selector(handleItemTapped(_:))
-      )
-    } else {
-      item = UIBarButtonItem(
-        title: label ?? id, style: .plain,
-        target: self, action: #selector(handleItemTapped(_:))
-      )
-    }
-    // Store the id for identification in the tap handler
-    item.accessibilityIdentifier = id
-    // Liquid Glass bar button items don't inherit UINavigationBar.tintColor
-    // for their glyph/label color, so it must be set per-item.
-    item.tintColor = currentTintColor
-    return item
-  }
-
-  @objc
-  private func handleItemTapped(_ sender: UIBarButtonItem) {
-    let id = sender.accessibilityIdentifier ?? ""
-    methodChannel.invokeMethod("itemTapped", arguments: id)
-  }
-
-  private func configureBar(args: [String: Any]?) {
-    let title = (args?["title"] as? String) ?? ""
-    let largeTitle = (args?["largeTitle"] as? Bool) ?? false
-    let leadingItems = (args?["leadingItems"] as? [[String: Any]]) ?? []
-    let trailingItems = (args?["trailingItems"] as? [[String: Any]]) ?? []
-    let backgroundColor = Self.decodeColor(from: args?["backgroundColor"])
-    let tintColor = Self.decodeColor(from: args?["tintColor"])
-    currentTintColor = tintColor
-    let titleStyle = LiquidGlassNavigationBarConfig.LabelStyle(
-      arguments: args?["titleStyle"] as? [String: Any])
-
-    let navItem = UINavigationItem(title: title)
-    navItem.leftBarButtonItems = leadingItems.map { makeBarButtonItem(from: $0) }
-    navItem.rightBarButtonItems = trailingItems.map { makeBarButtonItem(from: $0) }
-
-    if largeTitle {
-      navigationBar.prefersLargeTitles = true
-      navItem.largeTitleDisplayMode = .always
-    }
-
-    navigationBar.items = [navItem]
-
-    if let tintColor {
-      navigationBar.tintColor = tintColor
-    }
-
-    let hasAppearanceChanges = backgroundColor != nil || titleStyle != nil
-    if hasAppearanceChanges {
-      let appearance = UINavigationBarAppearance()
-      if let backgroundColor { appearance.backgroundColor = backgroundColor }
-      if let titleStyle {
-        var titleAttrs: [NSAttributedString.Key: Any] = titleStyle.colorAttributes
-        if let titleFont = titleStyle.resolvedFont() { titleAttrs[.font] = titleFont }
-        if let spacing = titleStyle.letterSpacing { titleAttrs[.kern] = spacing }
-        appearance.titleTextAttributes = titleAttrs
-        if largeTitle {
-          appearance.largeTitleTextAttributes = titleAttrs
-        }
-      }
-      navigationBar.standardAppearance = appearance
-      navigationBar.scrollEdgeAppearance = appearance
-    }
-
-    containerView.addSubview(navigationBar)
-    NSLayoutConstraint.activate([
-      navigationBar.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-      navigationBar.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-      navigationBar.topAnchor.constraint(equalTo: containerView.topAnchor),
-      navigationBar.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
-    ])
-  }
-
-  private func setupMethodChannelHandler() {
-    methodChannel.setMethodCallHandler { [weak self] call, result in
-      guard let self else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-
-      switch call.method {
-      case "setTitle":
-        if let args = call.arguments as? [String: Any],
-          let title = args["title"] as? String
-        {
-          self.navigationBar.topItem?.title = title
-        }
-        result(nil)
-
-      case "setStyle":
-        if let args = call.arguments as? [String: Any] {
-          // The Dart side always sends all three keys; a cleared property
-          // arrives as an explicit null (decoded here as NSNull). We must
-          // distinguish "key absent" (leave unchanged) from "key present but
-          // null" (reset to the system default) so clearing a color works.
-
-          // tintColor
-          if args.keys.contains("tintColor") {
-            if args["tintColor"] is NSNull {
-              self.currentTintColor = nil
-              self.navigationBar.tintColor = nil  // restore system default tint
-            } else if let tintColor = Self.decodeColor(from: args["tintColor"]) {
-              self.currentTintColor = tintColor
-              self.navigationBar.tintColor = tintColor
-            }
-            // Liquid Glass bar button items carry their own tintColor rather
-            // than inheriting the navigation bar's, so existing items must be
-            // updated explicitly.
-            self.navigationBar.topItem?.leftBarButtonItems?.forEach { $0.tintColor = self.currentTintColor }
-            self.navigationBar.topItem?.rightBarButtonItems?.forEach { $0.tintColor = self.currentTintColor }
-          }
-
-          // Rebuild the appearance from a default baseline whenever background
-          // or title styling is part of this update, so that clearing either
-          // one falls back to the system/glass default rather than retaining
-          // the previously applied value.
-          let touchesAppearance =
-            args.keys.contains("backgroundColor") || args.keys.contains("titleStyle")
-          if touchesAppearance {
-            let appearance = UINavigationBarAppearance()
-
-            // backgroundColor
-            if args["backgroundColor"] is NSNull || args["backgroundColor"] == nil {
-              appearance.configureWithDefaultBackground()  // system/glass default
-            } else if let backgroundColor = Self.decodeColor(from: args["backgroundColor"]) {
-              appearance.backgroundColor = backgroundColor
-            }
-
-            // titleStyle
-            if let titleStyleArgs = args["titleStyle"] as? [String: Any],
-              let config = LiquidGlassNavigationBarConfig.LabelStyle(arguments: titleStyleArgs)
-            {
-              var titleAttrs: [NSAttributedString.Key: Any] = config.colorAttributes
-              if let titleFont = config.resolvedFont() { titleAttrs[.font] = titleFont }
-              if let spacing = config.letterSpacing { titleAttrs[.kern] = spacing }
-              appearance.titleTextAttributes = titleAttrs
-              if self.navigationBar.prefersLargeTitles {
-                appearance.largeTitleTextAttributes = titleAttrs
-              }
-            }
-            // If titleStyle is absent/null the fresh appearance already carries
-            // the system default title attributes, so no extra reset is needed.
-
-            self.navigationBar.standardAppearance = appearance
-            self.navigationBar.scrollEdgeAppearance = appearance
-          }
-        }
-        result(nil)
-
-      case "setItems":
-        if let args = call.arguments as? [String: Any] {
-          let leadingItems = (args["leadingItems"] as? [[String: Any]]) ?? []
-          let trailingItems = (args["trailingItems"] as? [[String: Any]]) ?? []
-          self.navigationBar.topItem?.leftBarButtonItems = leadingItems.map {
-            self.makeBarButtonItem(from: $0)
-          }
-          self.navigationBar.topItem?.rightBarButtonItems = trailingItems.map {
-            self.makeBarButtonItem(from: $0)
-          }
-        }
-        result(nil)
-
-      case "setBrightness":
-        let brightness = (call.arguments as? [String: Any])?["brightness"]
-        self.applyUserInterfaceStyle(Self.decodeUserInterfaceStyle(from: brightness))
-        result(nil)
-
-      case "setSuppressed":
-        let suppressed = (call.arguments as? [String: Any])?["suppressed"] as? Bool ?? false
-        self.suppressObserver?.setRouteSuppressed(suppressed)
-        result(nil)
-      default:
-        result(FlutterMethodNotImplemented)
+    let appearance = UINavigationBarAppearance()
+    if let background { appearance.backgroundColor = background }
+    if let titleStyle {
+      appearance.titleTextAttributes = titleStyle.attributes()
+      if navigationBar.prefersLargeTitles {
+        appearance.largeTitleTextAttributes = titleStyle.attributes(defaultSize: 34)
       }
     }
+    navigationBar.standardAppearance = appearance
+    navigationBar.scrollEdgeAppearance = appearance
+  }
+
+  // MARK: Items
+
+  private func applyItems(_ args: LiquidGlassArguments) {
+    item.leftBarButtonItems = args.list("leadingItems").map { makeItem($0) }
+    // UIKit lays right items out from the trailing edge inwards.
+    item.rightBarButtonItems = args.list("trailingItems").map { makeItem($0) }
+  }
+
+  private func makeItem(_ args: LiquidGlassArguments) -> UIBarButtonItem {
+    let id = args.raw["id"] as? String ?? ""
+    let label = args.string("label")
+    let image = icon(args)
+    let action = UIAction(title: image == nil ? label ?? id : "", image: image) { [weak self] _ in
+      self?.channel.invokeMethod("itemTapped", arguments: id)
+    }
+    let barItem = UIBarButtonItem(primaryAction: action)
+    barItem.accessibilityLabel = args.string("semanticLabel") ?? label
+    barItem.accessibilityIdentifier = id
+    // Glass bar items do not inherit the bar's tint, so each needs its own.
+    barItem.tintColor = tintColor
+    barItem.isEnabled = args.bool("enabled", default: true)
+    if args.bool("isProminent") { barItem.style = .prominent }
+    // Flutter creates and calls platform views on the main thread.
+    MainActor.assumeIsolated {
+      if let badge = args.string("badgeValue") {
+        barItem.badge = .string(badge)
+      } else if args.bool("showBadge") {
+        barItem.badge = .indicator()
+      }
+    }
+    return barItem
+  }
+
+  private func icon(_ args: LiquidGlassArguments) -> UIImage? {
+    let size = args.positive("iconSize")
+    if let symbol = args.string("sfSymbol") {
+      let configuration = size.map { UIImage.SymbolConfiguration(pointSize: $0, weight: .regular) }
+      return UIImage(systemName: symbol, withConfiguration: configuration)
+    }
+    return LiquidGlassImageLoader.image(from: args, size: size ?? 22)
   }
 }

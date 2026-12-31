@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.4.0
+
+### Breaking
+
+- **`LiquidGlassSearchScaffold` removed.** It never showed its `tabBuilders`: the native view covered the screen with empty pages. Use `LiquidGlassTabBar` with `LiquidGlassSearchBar`.
+- **`LiquidGlassIconButton`** and **`LiquidGlassButton.shrinkWrap`** removed, both deprecated earlier. Use `LiquidGlassButton.icon`, and drop `shrinkWrap`, which had no effect.
+- **`LiquidGlassToolbar.shadowColor`** and **`LiquidGlassSearchBar.glassEffectUnionId` / `glassEffectId`** removed. They had no effect on iOS 26+.
+- Toggle, stepper and segmented control are now truly controlled: if `onChanged` does not lead to a rebuild with the new value, the control goes back. Before, it kept showing a value your app had rejected.
+- `LiquidGlassContainer` shows its child without glass below iOS 26 and on other platforms, as documented. It used to drop the child.
+
+### New
+
+- **`LiquidGlassLayer`** draws the glass of all `LiquidGlassContainer`s below it in one native view instead of one each, and can merge neighbouring shapes.
+- **`LiquidGlassPageControl`**, a native `UIPageControl`.
+- `LiquidGlassTabBar.accessory`: the system's bottom accessory, like the mini player in Music.
+- `LiquidGlassNavigationBar`: `subtitle`, and per item `badgeValue`, `showBadge`, `isProminent`, `enabled`, plus `IconData` and asset icons.
+- `LiquidGlassMenu`: glass triggers (`style`), and per item `subtitle`, `isChecked`, `isInline`.
+- `LiquidGlassSlider`: `onChangeEnd`, `neutralValue`, `showThumb`.
+- `LiquidGlassButtonStyle.clearGlass`, `LiquidGlassSheetDetent.fit`, `title` / `message` for popovers, and `dismissed` / `isActive` on sheet and popover handles.
+- VoiceOver labels: `semanticLabel` on toggle, slider, menu and grouped buttons; `LiquidGlassButton.tooltip` is now read out.
+
+### Fixed
+
+- `LiquidGlassButton` was drawn ~30 pt beside its position and could not be tapped when it was created during a rotation ([#27](https://github.com/tienanh306201z/native_liquid_glass/issues/27)). All SwiftUI-backed views now ignore the window's safe area, which Flutter has already applied.
+- After showing two of alert, sheet and popover, the first one never got its result: `await LiquidGlassAlert.show(...)` could hang forever.
+- An alert closed by tapping outside of it (action sheets on iPad) now returns null instead of hanging.
+- `LiquidGlassSheet.builder` and `LiquidGlassPopover.builder` never had an effect and are deprecated. A native sheet cannot host Flutter widgets.
+- Sheets and popovers no longer paint an opaque background over the system's glass, and popovers stay popovers on iPhone.
+- Two changes to a widget in quick succession could drop the second one.
+- Slider: `thumbColor` and `trackBackgroundColor` were ignored on iOS 26+. Segmented control: so was `color`.
+- Clearing a color (setting it back to null) now restores the system default on every widget.
+- `LiquidGlassTabBar` no longer recreates its native view when the theme changes.
+- `LiquidGlassNavigatorObserver` no longer throws `MissingPluginException` outside iOS.
+- `LiquidGlassSearchBar`: `placeholderColor` is applied, `onChanged` fires once when clearing, and style changes reach the live view.
+
+### Performance
+
+- Eight cards in a `LiquidGlassLayer` raster in about 0.6 ms per frame while scrolling, against 1.4 ms as eight separate views and 0.5 ms without any glass (iOS 27 simulator, debug build, median).
+- `LiquidGlassContainer`, slider and segmented control use UIKit directly instead of a SwiftUI host, which makes creating and laying them out roughly 1.5 to 4 times as fast in the same setup. Only custom container paths still need SwiftUI. The toggle moved to UIKit too, without a measurable gain.
+- Decoded icons are cached natively and rasterized once in Dart, also when several widgets ask for the same one at the same time.
+- Rebuilding with unchanged values sends nothing to the native side, and each change sends only what changed.
+- **No native dependencies.** SVGKit and CocoaLumberjack are gone; SVG icons are rasterized with `flutter_svg`, which was already a dependency.
+- `example/lib/benchmark.dart` measures creation, mount and scroll cost.
+
+### Package
+
+- `Package.swift` declares `FlutterFramework`, which newer Flutter versions ask for.
+
 ## 0.3.2
 
 ### Compatibility — no more deprecated `material.dart` imports

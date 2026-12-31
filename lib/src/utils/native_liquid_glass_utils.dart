@@ -36,6 +36,13 @@ final class NativeLiquidGlassUtils {
     return (_cachedIOSVersion ?? 0) >= 26;
   }
 
+  /// Pretends to run on the given iOS major version. Only needed for testing.
+  @visibleForTesting
+  static set debugIosVersion(int? version) {
+    _cachedIOSVersion = version;
+    _isInitialized = true;
+  }
+
   /// Forces a reset of the cached version. Only needed for testing.
   @visibleForTesting
   static void reset() {

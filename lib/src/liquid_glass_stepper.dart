@@ -1,9 +1,8 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
 /// Controller for [LiquidGlassStepper].
@@ -12,19 +11,22 @@ class LiquidGlassStepperController extends ChangeNotifier {
 
   /// Set the stepper value programmatically.
   Future<void> setValue(double value) async {
-    await _channel?.invokeMethod<void>('setValue', {'value': value});
+    await _channel.call<void>('setValue', {'value': value});
   }
 
   /// Enable or disable the stepper.
   Future<void> setEnabled(bool enabled) async {
-    await _channel?.invokeMethod<void>('setEnabled', {'enabled': enabled});
+    await _channel.call<void>('setEnabled', {'enabled': enabled});
   }
 }
 
-/// A native iOS stepper (UIStepper) with Liquid Glass effects on iOS 26+.
+/// A native `UIStepper`.
 ///
-/// On iOS, this renders a native `UIStepper` through `UiKitView`.
-/// On non-iOS platforms, falls back to a Flutter [Row] with +/− [IconButton]s.
+/// This is a controlled widget: if [onChanged] does not lead to a rebuild with
+/// the new [value], the stepper goes back to [value].
+///
+/// Below iOS 26 and on other platforms, a Flutter row with - and + buttons is
+/// shown instead.
 class LiquidGlassStepper extends StatefulWidget {
   /// Current stepper value.
   final double value;
@@ -84,109 +86,44 @@ class LiquidGlassStepper extends StatefulWidget {
   State<LiquidGlassStepper> createState() => _LiquidGlassStepperState();
 }
 
-class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  double? _lastValue;
-  double? _lastMin;
-  double? _lastMax;
-  double? _lastStep;
-  bool? _lastWraps;
-  bool? _lastEnabled;
-  int? _lastColor;
+  String get viewType => 'liquid-glass-stepper-view';
 
   @override
-  void initState() {
-    super.initState();
-    _bindController();
-  }
+  NativeGlassProps get nativeProps => {
+    'setRange': {'min': widget.min, 'max': widget.max, 'step': widget.step},
+    'setValue': {'value': widget.value},
+    'setWraps': {'wraps': widget.wraps},
+    'setEnabled': {'enabled': widget.enabled},
+    'setColor': {'color': widget.color?.toARGB32()},
+  };
 
   @override
   void didUpdateWidget(covariant LiquidGlassStepper oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      _bindController();
+      if (identical(oldWidget.controller?._channel, nativeChannel)) oldWidget.controller?._channel = null;
+      widget.controller?._channel = nativeChannel;
     }
-    _syncPropsToNativeIfNeeded();
-  }
-
-  void _bindController() {
-    widget.controller?._channel = _nativeChannel;
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    if (_lastValue != widget.value) {
-      await ch.invokeMethod('setValue', {'value': widget.value});
-      _lastValue = widget.value;
-    }
-    if (_lastMin != widget.min || _lastMax != widget.max || _lastStep != widget.step) {
-      await ch.invokeMethod('setRange', {'min': widget.min, 'max': widget.max, 'step': widget.step});
-      _lastMin = widget.min;
-      _lastMax = widget.max;
-      _lastStep = widget.step;
-    }
-    if (_lastWraps != widget.wraps) {
-      await ch.invokeMethod('setWraps', {'wraps': widget.wraps});
-      _lastWraps = widget.wraps;
-    }
-    if (_lastEnabled != widget.enabled) {
-      await ch.invokeMethod('setEnabled', {'enabled': widget.enabled});
-      _lastEnabled = widget.enabled;
-    }
-    final color = widget.color?.toARGB32();
-    if (_lastColor != color) {
-      await ch.invokeMethod('setColor', {'color': color});
-      _lastColor = color;
-    }
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (call.method == 'valueChanged') {
-      final value = (call.arguments as num).toDouble();
-      // Record the native value before calling onChanged so that the
-      // subsequent didUpdateWidget→_syncPropsToNativeIfNeeded does not
-      // echo the value back unnecessarily.
-      _lastValue = value;
-      widget.onChanged(value);
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-stepper-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    widget.controller?._channel = channel;
-    _lastValue = widget.value;
-    _lastMin = widget.min;
-    _lastMax = widget.max;
-    _lastStep = widget.step;
-    _lastWraps = widget.wraps;
-    _lastEnabled = widget.enabled;
-    _lastColor = widget.color?.toARGB32();
-    syncGlassRouteVisibility();
   }
 
   @override
+  void onNativeViewCreated(MethodChannel channel) => widget.controller?._channel = channel;
+
+  @override
   void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
+    if (identical(widget.controller?._channel, nativeChannel)) widget.controller?._channel = null;
     super.dispose();
   }
 
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'value': widget.value,
-      'min': widget.min,
-      'max': widget.max,
-      'step': widget.step,
-      'wraps': widget.wraps,
-      'enabled': widget.enabled,
-      'color': widget.color?.toARGB32(),
-    };
+  @override
+  void onNativeCall(MethodCall call) {
+    if (call.method != 'valueChanged') return;
+    final value = (call.arguments as num).toDouble();
+    recordNativeState('setValue', {'value': value});
+    widget.onChanged(value);
+    revertIfRejected();
   }
 
   @override
@@ -195,19 +132,11 @@ class _LiquidGlassStepperState extends State<LiquidGlassStepper> with LiquidGlas
       return SizedBox(
         width: widget.width,
         height: widget.height,
-        child: UiKitView(
-          viewType: 'liquid-glass-stepper-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-            Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-          },
-        ),
+        child: buildNativeView(gestureRecognizers: NativeGlassGestures.tap),
       );
     }
 
-    // Flutter fallback
+    // Below iOS 26 and on other platforms.
     return SizedBox(
       height: widget.height,
       child: Row(

@@ -18,7 +18,6 @@ class _LiquidGlassToolbarPreviewPageState extends State<LiquidGlassToolbarPrevie
   bool _useCustomIconSize = false;
   bool _usePerItemColor = false;
   bool _useLabelTextStyle = false;
-  bool _useShadowColor = false;
   String? _lastTappedItem;
   double _iconSize = 22;
   LiquidGlassToolbarIconWeight _iconWeight = LiquidGlassToolbarIconWeight.regular;
@@ -82,7 +81,6 @@ class _LiquidGlassToolbarPreviewPageState extends State<LiquidGlassToolbarPrevie
               ),
               LiquidGlassToolbar(
                 items: _items,
-                shadowColor: _useShadowColor ? Colors.transparent : null,
                 iconWeight: _iconWeight,
                 height: 48,
                 itemSpacing: 0,
@@ -115,12 +113,6 @@ class _LiquidGlassToolbarPreviewPageState extends State<LiquidGlassToolbarPrevie
                           title: const Text('Per-item color (Reply=blue, Delete=red)'),
                           value: _usePerItemColor,
                           onChanged: (v) => setState(() => _usePerItemColor = v),
-                        ),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Hide separator (shadow)'),
-                          value: _useShadowColor,
-                          onChanged: (v) => setState(() => _useShadowColor = v),
                         ),
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,

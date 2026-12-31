@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
+import 'utils/native_liquid_glass_utils.dart';
+
 /// Controls the visibility of all native Liquid Glass platform views.
 ///
 /// Native glass views are real `UIView`s composited on top of Flutter's
@@ -29,6 +31,12 @@ final class NativeLiquidGlassLifecycle {
   NativeLiquidGlassLifecycle._();
 
   static const _channel = MethodChannel('liquid-glass-lifecycle');
+
+  /// Only iOS 26+ has glass views, and a native side to talk to.
+  static Future<void> _invoke(String method) async {
+    if (NativeLiquidGlassUtils.supportsLiquidGlass) await _channel.invokeMethod<void>(method);
+  }
+
   static int _suppressCount = 0;
 
   /// Fades all native glass views to invisible.
@@ -39,7 +47,7 @@ final class NativeLiquidGlassLifecycle {
   static Future<void> suppressGlassEffects() async {
     _suppressCount++;
     if (_suppressCount == 1) {
-      await _channel.invokeMethod('suppressGlassEffects');
+      await _invoke('suppressGlassEffects');
     }
   }
 
@@ -49,10 +57,10 @@ final class NativeLiquidGlassLifecycle {
   /// zero (i.e. all matching [suppressGlassEffects] calls have been
   /// balanced).
   static Future<void> unsuppressGlassEffects() async {
+    if (_suppressCount == 0) return;
     _suppressCount--;
-    if (_suppressCount <= 0) {
-      _suppressCount = 0;
-      await _channel.invokeMethod('unsuppressGlassEffects');
+    if (_suppressCount == 0) {
+      await _invoke('unsuppressGlassEffects');
     }
   }
 }

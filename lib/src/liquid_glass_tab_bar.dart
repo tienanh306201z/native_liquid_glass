@@ -1,7 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 // The tab bar mirrors the app's Material theme brightness (`Theme.of`), which
 // has no widgets-layer equivalent. Flutter 3.47 deprecated this import in
 // favour of `package:material_ui`, but that package requires Flutter >= 3.47
@@ -10,22 +6,15 @@ import 'package:flutter/gestures.dart';
 // TODO: migrate to package:material_ui once the minimum Flutter is >= 3.47.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' show Theme;
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'shares/liquid_glass_icon.dart';
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_icons.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
-
-/// Tap gesture claim for the native tab bar's `UiKitView`.
-///
-/// Tab-item selection and action-button taps go through the native
-/// `UITabBarController`; declaring the recognizer up-front keeps
-/// Flutter's lazy forwarding from delaying or cancelling those
-/// touches.
-final Set<Factory<OneSequenceGestureRecognizer>> _tabBarGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
-  Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-};
+import 'utils/text_style_utils.dart';
 
 /// Extra height added above the native platform view frame so the iOS liquid
 /// glass visual effects (blur / glow) are not clipped when Flutter composites
@@ -42,19 +31,6 @@ enum LiquidGlassTabBarItemPositioning {
 
   /// Items are centered as a group.
   centered,
-}
-
-extension on LiquidGlassTabBarItemPositioning {
-  String get platformValue {
-    switch (this) {
-      case LiquidGlassTabBarItemPositioning.automatic:
-        return 'automatic';
-      case LiquidGlassTabBarItemPositioning.fill:
-        return 'fill';
-      case LiquidGlassTabBarItemPositioning.centered:
-        return 'centered';
-    }
-  }
 }
 
 /// A single tab item configuration used by [LiquidGlassTabBar].
@@ -119,41 +95,49 @@ class LiquidGlassTabItem {
     this.selectedItemColor,
   }) : assert(iconSize == null || iconSize > 0, 'iconSize must be > 0 when provided.');
 
-  int get nativeSignature => Object.hash(
-    label,
-    icon.nativeSignature,
-    selectedIcon?.nativeSignature,
-    iosBadgeValue,
-    iosShowBadge,
-    iosBadgeColor?.toARGB32(),
-    iosBadgeTextColor?.toARGB32(),
-    iconSize,
-    selectedItemColor?.toARGB32(),
-  );
-
-  /// Signature of everything that requires *recreating* the native platform
-  /// view when it changes: icons, labels, sizing, and badge *colors* (which are
-  /// baked into the bar-global `UITabBarAppearance`). Deliberately excludes the
-  /// badge value/visibility so a changing badge count can be pushed to the live
-  /// view instead of forcing a teardown + rebuild (which flickers).
-  int get structuralSignature => Object.hash(
-    label,
-    icon.nativeSignature,
-    selectedIcon?.nativeSignature,
-    iosBadgeColor?.toARGB32(),
-    iosBadgeTextColor?.toARGB32(),
-    iconSize,
-    selectedItemColor?.toARGB32(),
-  );
-
-  /// Signature of the live-updatable badge state (value + dot visibility).
-  int get badgeSignature => Object.hash(iosBadgeValue, iosShowBadge);
+  Map<String, Object?> get _badge => {'badgeValue': iosBadgeValue, 'showBadge': iosShowBadge || iosBadgeValue != null};
 }
 
-/// A bottom tab bar with a Liquid Glass background.
+/// A strip of glass above the tab bar, like the mini player in Music.
 ///
-/// On iOS, this widget uses the system `UITabBarController` via platform views.
-/// On non-iOS platforms, it renders a lightweight Flutter fallback.
+/// See [LiquidGlassTabBar.accessory].
+class LiquidGlassTabAccessory {
+  /// First line of text.
+  final String title;
+
+  /// Optional second line of text.
+  final String? subtitle;
+
+  /// Optional icon in front of the text.
+  final NativeLiquidGlassIcon? icon;
+
+  /// Buttons at the trailing end.
+  final List<LiquidGlassTabAccessoryAction> actions;
+
+  /// Called when the accessory is tapped outside of its [actions].
+  final VoidCallback? onTap;
+
+  const LiquidGlassTabAccessory({required this.title, this.subtitle, this.icon, this.actions = const [], this.onTap});
+}
+
+/// A button in a [LiquidGlassTabAccessory].
+class LiquidGlassTabAccessoryAction {
+  /// Icon of the button.
+  final NativeLiquidGlassIcon icon;
+
+  /// What VoiceOver calls the button.
+  final String semanticLabel;
+
+  /// Called when the button is tapped.
+  final VoidCallback onPressed;
+
+  const LiquidGlassTabAccessoryAction({required this.icon, required this.semanticLabel, required this.onPressed});
+}
+
+/// The system tab bar, hosted in a native `UITabBarController`.
+///
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own bar.
 class LiquidGlassTabBar extends StatefulWidget {
   /// Tab items to render.
   final List<LiquidGlassTabItem> items;
@@ -178,6 +162,14 @@ class LiquidGlassTabBar extends StatefulWidget {
 
   /// Callback fired when [iosActionButton] is tapped.
   final VoidCallback? onActionButtonPressed;
+
+  /// Optional strip of glass above the bar.
+  ///
+  /// It adds [accessoryHeight] to the height of this widget.
+  final LiquidGlassTabAccessory? accessory;
+
+  /// Extra height reserved for [accessory].
+  static const double accessoryHeight = 60;
 
   /// Optional fixed width. If null, uses parent max width.
   final double? width;
@@ -221,6 +213,7 @@ class LiquidGlassTabBar extends StatefulWidget {
     required this.currentIndex,
     required this.onTabSelected,
     this.onActionButtonPressed,
+    this.accessory,
     this.width,
     this.height = 72,
     this.showLabels = true,
@@ -242,418 +235,131 @@ class LiquidGlassTabBar extends StatefulWidget {
   State<LiquidGlassTabBar> createState() => _LiquidGlassTabBarState();
 }
 
-class _LiquidGlassTabBarState extends State<LiquidGlassTabBar> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassTabBarState extends State<LiquidGlassTabBar>
+    with LiquidGlassRouteSuppression, NativeGlassView, NativeGlassIcons {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  List<Map<String, Object?>>? _nativeTabs;
-  Map<String, Object?>? _nativeActionButton;
-  int? _lastNativeSelectedIndex;
+  String get viewType => 'liquid-glass-tab-bar-view';
 
-  int _nativeTabsVersion = 0;
-  int _nativePayloadRequestId = 0;
-  int _itemsStructuralSignature = 0;
-  int _badgeSignature = 0;
-  Map<String, Object?>? _cachedCreationParams;
-  int? _creationParamsCacheKey;
+  List<LiquidGlassTabItem> get _allItems => [...widget.items, ?widget.iosActionButton];
 
   @override
-  void initState() {
-    super.initState();
-    _itemsStructuralSignature = _computeStructuralSignature(widget.items, widget.iosActionButton);
-    _badgeSignature = _computeBadgeSignature(widget.items, widget.iosActionButton);
-    _prepareNativeTabsPayloads();
-  }
+  Iterable<NativeLiquidGlassIcon?> get icons => [
+    for (final item in _allItems) ...[item.icon, item.selectedIcon],
+    widget.accessory?.icon,
+    ...?widget.accessory?.actions.map((action) => action.icon),
+  ];
+
+  /// Everything baked into the native bar when it is built. A change here
+  /// replaces the native view; [nativeProps] are updated in place.
+  @override
+  Map<String, Object?> get creationOnlyParams => {
+    'glassOverflow': _kGlassEffectOverflow,
+    'showLabels': widget.showLabels,
+    'itemPositioning': widget.iosItemPositioning.name,
+    'itemSpacing': widget.iosItemSpacing,
+    'itemWidth': widget.iosItemWidth,
+    'iconSize': widget.iconSize,
+    'labelStyle': textStylePayload(widget.labelTextStyle),
+    'selectedItemColor': widget.selectedItemColor?.toARGB32(),
+    'tabs': [for (final item in widget.items) _itemParams(item)],
+    if (widget.iosActionButton case final action?) 'actionButton': _itemParams(action),
+  };
 
   @override
-  void didUpdateWidget(covariant LiquidGlassTabBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
+  NativeGlassProps get nativeProps => {
+    'setSelectedIndex': {'index': widget.currentIndex},
+    'updateBadges': {
+      'badges': [for (final item in _allItems) item._badge],
+    },
+    'setBrightness': {'brightness': _brightness?.name},
+    'setAccessory': {'accessory': _accessoryParams},
+  };
 
-    final newStructural = _computeStructuralSignature(widget.items, widget.iosActionButton);
-    if (newStructural != _itemsStructuralSignature) {
-      // Icons / labels / sizing / badge colors changed: the native view must be
-      // rebuilt (new key + fresh creationParams).
-      _itemsStructuralSignature = newStructural;
-      _badgeSignature = _computeBadgeSignature(widget.items, widget.iosActionButton);
-      _prepareNativeTabsPayloads();
-    } else {
-      final newBadge = _computeBadgeSignature(widget.items, widget.iosActionButton);
-      if (newBadge != _badgeSignature) {
-        // Only the badge value/visibility changed: push it to the live native
-        // view instead of recreating it (which would flicker).
-        _badgeSignature = newBadge;
-        _pushBadgeUpdate();
-      }
-    }
-
-    if (oldWidget.currentIndex != widget.currentIndex) {
-      if (_lastNativeSelectedIndex == widget.currentIndex) {
-        // This index already came from native user selection; avoid a redundant
-        // round-trip setSelectedIndex call.
-        _lastNativeSelectedIndex = null;
-      } else {
-        _syncNativeSelectedIndex(widget.currentIndex);
-      }
-    }
-  }
-
-  @override
-  void reassemble() {
-    super.reassemble();
-
-    clearNativeLiquidGlassIconCaches();
-    _cachedCreationParams = null;
-    _creationParamsCacheKey = null;
-    _prepareNativeTabsPayloads();
-  }
-
-  @override
-  void dispose() {
-    _nativePayloadRequestId++;
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  void _rollbackIfSelectionRejected(int nativeSelectedIndex) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (widget.currentIndex == nativeSelectedIndex) {
-        return;
-      }
-      _lastNativeSelectedIndex = null;
-      _syncNativeSelectedIndex(widget.currentIndex);
-    });
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (!mounted) return;
-    switch (call.method) {
-      case 'onTabSelected':
-        final rawIndex = call.arguments;
-        if (rawIndex is num) {
-          final selectedIndex = rawIndex.toInt();
-          _lastNativeSelectedIndex = selectedIndex;
-          widget.onTabSelected(selectedIndex);
-          _rollbackIfSelectionRejected(selectedIndex);
-        }
-        return;
-      case 'onActionButtonPressed':
-        widget.onActionButtonPressed?.call();
-        return;
-      default:
-        return;
-    }
-  }
-
-  void _onNativePlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-tab-bar-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-
-    _syncNativeSelectedIndex(widget.currentIndex);
-    syncGlassRouteVisibility();
-  }
-
-  void _syncNativeSelectedIndex(int index) {
-    unawaited(_invokeSetSelectedIndex(index));
-  }
-
-  Future<void> _invokeSetSelectedIndex(int index) async {
-    final channel = _nativeChannel;
-    if (channel == null) {
-      return;
-    }
-
-    try {
-      await channel.invokeMethod<void>('setSelectedIndex', index);
-    } catch (_) {
-      // Ignore update failures so tab interactions never crash Flutter.
-    }
-  }
-
-  Map<String, Object?>? _buildLabelStylePayload(TextStyle? style) {
-    if (style == null) {
-      return null;
-    }
-
-    final fontWeight = _fontWeightToInt(style.fontWeight);
-    final payload = <String, Object?>{
-      ...?(style.fontSize == null ? null : <String, Object?>{'fontSize': style.fontSize}),
-      ...?(fontWeight == null ? null : <String, Object?>{'fontWeight': fontWeight}),
-      ...?(style.fontFamily?.isNotEmpty == true ? <String, Object?>{'fontFamily': style.fontFamily} : null),
-      ...?(style.letterSpacing == null ? null : <String, Object?>{'letterSpacing': style.letterSpacing}),
-    };
-
-    if (payload.isEmpty) {
-      return null;
-    }
-
-    return payload;
-  }
-
-  int? _fontWeightToInt(FontWeight? fontWeight) {
-    return switch (fontWeight) {
-      null => null,
-      FontWeight.w100 => 100,
-      FontWeight.w200 => 200,
-      FontWeight.w300 => 300,
-      FontWeight.w400 => 400,
-      FontWeight.w500 => 500,
-      FontWeight.w600 => 600,
-      FontWeight.w700 => 700,
-      FontWeight.w800 => 800,
-      FontWeight.w900 => 900,
-      _ => 400,
-    };
-  }
-
-  int _labelStyleSignature(TextStyle? style) {
-    if (style == null) return 0;
-    // Hash the fields directly — avoids building an intermediate `Map` just
-    // to iterate its entries. The four fields below are exactly what
-    // `_buildLabelStylePayload` emits; keep them in sync if either side
-    // grows new fields.
-    return Object.hash(
-      style.fontSize,
-      _fontWeightToInt(style.fontWeight),
-      style.fontFamily?.isNotEmpty == true ? style.fontFamily : null,
-      style.letterSpacing,
-    );
-  }
-
-  Map<String, Object?> _creationParamsCached(
-    double resolvedWidth,
-    List<Map<String, Object?>> nativeTabs,
-    Map<String, Object?>? nativeActionButton,
-    String brightness,
-  ) {
-    // `nativeTabs`/`nativeActionButton` change identity only when
-    // `_prepareNativeTabsPayloads` publishes a new list via setState,
-    // so identity hashing is a safe proxy for their content here.
-    final key = Object.hashAll([
-      resolvedWidth,
-      widget.height,
-      widget.showLabels,
-      widget.currentIndex,
-      widget.iosItemPositioning,
-      widget.iconSize,
-      _labelStyleSignature(widget.labelTextStyle),
-      widget.selectedItemColor?.toARGB32(),
-      widget.iosItemSpacing,
-      widget.iosItemWidth,
-      brightness,
-      identityHashCode(nativeTabs),
-      identityHashCode(nativeActionButton),
-    ]);
-    final cached = _cachedCreationParams;
-    if (_creationParamsCacheKey == key && cached != null) {
-      return cached;
-    }
-    final params = _buildNativeCreationParams(resolvedWidth, nativeTabs, nativeActionButton, brightness);
-    _creationParamsCacheKey = key;
-    _cachedCreationParams = params;
-    return params;
-  }
-
-  Map<String, Object?> _buildNativeCreationParams(
-    double resolvedWidth,
-    List<Map<String, Object?>> nativeTabs,
-    Map<String, Object?>? nativeActionButton,
-    String brightness,
-  ) {
-    final labelStylePayload = _buildLabelStylePayload(widget.labelTextStyle);
-
-    return <String, Object?>{
-      'width': resolvedWidth,
-      'height': widget.height,
-      'glassOverflow': _kGlassEffectOverflow,
-      'showLabels': widget.showLabels,
-      'currentIndex': widget.currentIndex,
-      'itemPositioning': widget.iosItemPositioning.platformValue,
-      'brightness': brightness,
-      ...?(widget.iconSize == null ? null : <String, Object?>{'iconSize': widget.iconSize}),
-      ...?(labelStylePayload == null ? null : <String, Object?>{'labelStyle': labelStylePayload}),
-      'selectedItemColor': widget.selectedItemColor?.toARGB32(),
-      ...?(widget.iosItemSpacing == null ? null : <String, Object?>{'itemSpacing': widget.iosItemSpacing}),
-      ...?(widget.iosItemWidth == null ? null : <String, Object?>{'itemWidth': widget.iosItemWidth}),
-      ...?(nativeActionButton == null ? null : <String, Object?>{'actionButton': nativeActionButton}),
-      'tabs': nativeTabs,
-    };
-  }
-
-  Future<void> _prepareNativeTabsPayloads() async {
-    final requestId = ++_nativePayloadRequestId;
-
-    final payload = await Future.wait<Map<String, Object?>>(widget.items.map(_buildNativeTabPayload));
-    final actionButtonPayload = widget.iosActionButton == null
-        ? null
-        : await _buildNativeTabPayload(widget.iosActionButton!);
-
-    if (!mounted || requestId != _nativePayloadRequestId) {
-      return;
-    }
-
-    setState(() {
-      _nativeTabs = payload;
-      _nativeActionButton = actionButtonPayload;
-      _nativeTabsVersion++;
-    });
-  }
-
-  Future<Map<String, Object?>> _buildNativeTabPayload(LiquidGlassTabItem item) async {
-    final resolvedIcon = item.icon;
-    final resolvedSelectedIcon = item.selectedIcon ?? item.icon;
-
-    final iconPayload = await resolveIconPayload(resolvedIcon);
-    final selectedPayload = await resolveIconPayload(resolvedSelectedIcon);
-
-    return <String, Object?>{
+  Map<String, Object?> _itemParams(LiquidGlassTabItem item) {
+    final icon = iconPayload(item.icon);
+    final selectedIcon = iconPayload(item.selectedIcon);
+    return {
       'label': item.label,
-      'sfSymbolName': resolvedIcon.sfSymbolName,
-      'selectedSfSymbolName': resolvedSelectedIcon.sfSymbolName,
-      'iconDataPng': iconPayload.iconDataPng,
-      'selectedIconDataPng': selectedPayload.iconDataPng,
-      'assetIconPng': iconPayload.assetIconPng,
-      'selectedAssetIconPng': selectedPayload.assetIconPng,
-      'badgeValue': item.iosBadgeValue,
-      'showBadge': item.iosShowBadge || item.iosBadgeValue != null,
-      if (item.iosBadgeColor != null) 'badgeColor': item.iosBadgeColor!.toARGB32(),
-      if (item.iosBadgeTextColor != null) 'badgeTextColor': item.iosBadgeTextColor!.toARGB32(),
-      ...?(item.iconSize == null ? null : <String, Object?>{'iconSize': item.iconSize}),
+      'sfSymbolName': item.icon.sfSymbolName,
+      'iconDataPng': icon?.iconDataPng,
+      'assetIconPng': icon?.assetIconPng,
+      'selectedSfSymbolName': item.selectedIcon?.sfSymbolName,
+      'selectedIconDataPng': selectedIcon?.iconDataPng,
+      'selectedAssetIconPng': selectedIcon?.assetIconPng,
+      'iconSize': item.iconSize,
+      'badgeColor': item.iosBadgeColor?.toARGB32(),
+      'badgeTextColor': item.iosBadgeTextColor?.toARGB32(),
       'selectedItemColor': item.selectedItemColor?.toARGB32(),
     };
   }
 
-  int _computeStructuralSignature(List<LiquidGlassTabItem> items, LiquidGlassTabItem? iosActionButton) {
-    return Object.hashAll([...items.map((item) => item.structuralSignature), iosActionButton?.structuralSignature]);
+  Map<String, Object?>? get _accessoryParams {
+    final accessory = widget.accessory;
+    if (accessory == null) return null;
+    return {
+      'title': accessory.title,
+      'subtitle': accessory.subtitle,
+      ...?accessory.icon?.toNativeMap(iconPayload(accessory.icon)),
+      'actions': [
+        for (final (index, action) in accessory.actions.indexed)
+          {'id': '$index', 'label': action.semanticLabel, ...action.icon.toNativeMap(iconPayload(action.icon))},
+      ],
+    };
   }
 
-  int _computeBadgeSignature(List<LiquidGlassTabItem> items, LiquidGlassTabItem? iosActionButton) {
-    return Object.hashAll([...items.map((item) => item.badgeSignature), iosActionButton?.badgeSignature]);
-  }
+  Brightness? _brightness;
 
-  /// Pushes the current badge values to the live native view (no platform-view
-  /// recreation) and keeps the cached creation payload in sync so a *later*
-  /// structural rebuild carries the current values.
-  void _pushBadgeUpdate() {
-    _applyBadgesToCachedTabs();
-
-    final badges = <Map<String, Object?>>[
-      for (final item in widget.items) _badgePayload(item),
-      if (widget.iosActionButton != null) _badgePayload(widget.iosActionButton!),
-    ];
-    unawaited(_invokeUpdateBadges(badges));
-  }
-
-  Map<String, Object?> _badgePayload(LiquidGlassTabItem item) => <String, Object?>{
-    'badgeValue': item.iosBadgeValue,
-    'showBadge': item.iosShowBadge || item.iosBadgeValue != null,
-  };
-
-  /// Mutates the cached native-tab payload so a *later* platform-view
-  /// recreation (e.g. a brightness flip) carries the current badge values
-  /// instead of the ones captured when the payload was last built.
-  void _applyBadgesToCachedTabs() {
-    final tabs = _nativeTabs;
-    if (tabs != null) {
-      for (var i = 0; i < tabs.length && i < widget.items.length; i++) {
-        final payload = _badgePayload(widget.items[i]);
-        tabs[i]['badgeValue'] = payload['badgeValue'];
-        tabs[i]['showBadge'] = payload['showBadge'];
-      }
-    }
-
-    final actionButton = widget.iosActionButton;
-    final cachedAction = _nativeActionButton;
-    if (actionButton != null && cachedAction != null) {
-      final payload = _badgePayload(actionButton);
-      cachedAction['badgeValue'] = payload['badgeValue'];
-      cachedAction['showBadge'] = payload['showBadge'];
-    }
-
-    // The payload maps were mutated in place (identity unchanged), so force the
-    // creation-params cache to rebuild from them on the next view creation.
-    _creationParamsCacheKey = null;
-  }
-
-  Future<void> _invokeUpdateBadges(List<Map<String, Object?>> badges) async {
-    final channel = _nativeChannel;
-    if (channel == null) {
-      return;
-    }
-    try {
-      await channel.invokeMethod<void>('updateBadges', badges);
-    } catch (_) {
-      // Ignore update failures so badge changes never crash Flutter.
-    }
-  }
-
-  double _resolveWidth(BuildContext context, BoxConstraints constraints) {
-    if (widget.width != null) {
-      return widget.width!;
-    }
-    if (constraints.hasBoundedWidth && constraints.maxWidth.isFinite) {
-      return constraints.maxWidth;
-    }
-    return MediaQuery.sizeOf(context).width;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The bar follows the app's theme, not the device's appearance.
+    _brightness = Theme.of(context).brightness;
+    syncNativeProps();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final resolvedWidth = _resolveWidth(context, constraints);
-        final actionButtonReady = widget.iosActionButton == null || _nativeActionButton != null;
-
-        if (NativeLiquidGlassUtils.supportsLiquidGlass && _nativeTabs != null && actionButtonReady) {
-          // Mirror the app's theme brightness to the native bar so its
-          // background, labels, and icons follow the Flutter theme instead of
-          // the device appearance (which made them invert after navigation).
-          final brightness = Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
-          return _buildNativeIosTabBar(resolvedWidth, _nativeTabs!, _nativeActionButton, brightness);
+  void onNativeCall(MethodCall call) {
+    switch (call.method) {
+      case 'onTabSelected':
+        final index = call.arguments as int;
+        recordNativeState('setSelectedIndex', {'index': index});
+        widget.onTabSelected(index);
+        revertIfRejected();
+      case 'onActionButtonPressed':
+        widget.onActionButtonPressed?.call();
+      case 'onAccessoryPressed':
+        final accessory = widget.accessory;
+        final action = int.tryParse(call.arguments as String? ?? '');
+        if (action == null) {
+          accessory?.onTap?.call();
+        } else if (accessory != null && action < accessory.actions.length) {
+          accessory.actions[action].onPressed();
         }
-
-        return const SizedBox();
-      },
-    );
+    }
   }
 
-  Widget _buildNativeIosTabBar(
-    double resolvedWidth,
-    List<Map<String, Object?>> nativeTabs,
-    Map<String, Object?>? nativeActionButton,
-    String brightness,
-  ) {
-    final nativeViewKey = ValueKey<int>(
-      Object.hash(
-        widget.showLabels,
-        widget.items.length,
-        widget.iosActionButton?.structuralSignature,
-        _nativeTabsVersion,
-        widget.iconSize,
-        _labelStyleSignature(widget.labelTextStyle),
-        widget.selectedItemColor,
-        widget.iosItemPositioning,
-        widget.iosItemSpacing,
-        widget.iosItemWidth,
-        // Recreate the platform view when the app theme flips so the native
-        // bar picks up the new brightness via creationParams.
-        brightness,
-      ),
-    );
+  /// The creation-only params of the current native view, and a key that changes
+  /// whenever they do.
+  Map<String, Object?>? _structure;
+  Key _viewKey = UniqueKey();
 
+  @override
+  Widget build(BuildContext context) {
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    final height =
+        widget.height + _kGlassEffectOverflow + (widget.accessory == null ? 0 : LiquidGlassTabBar.accessoryHeight);
+    // Building the bar twice, first without its icons, would flash.
+    if (_structure == null && !iconsReady) return SizedBox(width: widget.width, height: height);
+
+    final structure = creationOnlyParams;
+    if (iconsReady && !nativeValueEquals(structure, _structure)) {
+      _structure = structure;
+      _viewKey = UniqueKey();
+    }
     return SizedBox(
-      width: resolvedWidth,
-      height: widget.height + _kGlassEffectOverflow,
-      child: UiKitView(
-        key: nativeViewKey,
-        viewType: 'liquid-glass-tab-bar-view',
-        creationParams: _creationParamsCached(resolvedWidth, nativeTabs, nativeActionButton, brightness),
-        creationParamsCodec: const StandardMessageCodec(),
-        onPlatformViewCreated: _onNativePlatformViewCreated,
-        gestureRecognizers: _tabBarGestureRecognizers,
-      ),
+      width: widget.width,
+      height: height,
+      child: buildNativeView(key: _viewKey, gestureRecognizers: NativeGlassGestures.tap),
     );
   }
 }

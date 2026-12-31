@@ -1,23 +1,14 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
-/// Tap-only gesture claim for the native color picker's `UiKitView`.
+/// A native `UIColorWell`: a color swatch that opens the system color picker.
 ///
-/// The swatch opens the system color picker on tap; declaring the
-/// recognizer up-front avoids Flutter's default lazy forwarding swallowing
-/// the touch.
-final Set<Factory<OneSequenceGestureRecognizer>> _colorPickerGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())};
-
-/// A native iOS color picker (UIColorWell) with Liquid Glass effects on iOS 26+.
-///
-/// Renders an inline color swatch that auto-opens the system color picker when
-/// tapped. On non-iOS platforms, falls back to a simple color grid dialog.
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own control.
 class LiquidGlassColorPicker extends StatefulWidget {
   /// The initially selected color.
   final Color selectedColor;
@@ -47,82 +38,31 @@ class LiquidGlassColorPicker extends StatefulWidget {
   State<LiquidGlassColorPicker> createState() => _LiquidGlassColorPickerState();
 }
 
-class _LiquidGlassColorPickerState extends State<LiquidGlassColorPicker> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassColorPickerState extends State<LiquidGlassColorPicker>
+    with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  int? _lastColor;
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (call.method == 'colorChanged') {
-      final argb = call.arguments as int;
-      widget.onColorChanged(Color(argb));
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-color-picker-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    _lastColor = widget.selectedColor.toARGB32();
-    syncGlassRouteVisibility();
-  }
+  String get viewType => 'liquid-glass-color-picker-view';
 
   @override
-  void didUpdateWidget(covariant LiquidGlassColorPicker oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncPropsToNativeIfNeeded();
-  }
+  NativeGlassProps get nativeProps => {
+    'setColor': {'color': widget.selectedColor.toARGB32()},
+    'setOptions': {'title': widget.title, 'supportsAlpha': widget.supportsAlpha},
+  };
 
   @override
-  void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    try {
-      final color = widget.selectedColor.toARGB32();
-      if (color != _lastColor) {
-        await ch.invokeMethod('setColor', {'color': color});
-        _lastColor = color;
-      }
-    } catch (_) {
-      // Native view may be torn down mid-sync (MissingPluginException /
-      // PlatformException); swallow so it doesn't surface as an unhandled
-      // async error.
-    }
-  }
-
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'color': widget.selectedColor.toARGB32(),
-      'title': widget.title,
-      'supportsAlpha': widget.supportsAlpha,
-      'size': widget.size,
-    };
+  void onNativeCall(MethodCall call) {
+    if (call.method != 'colorChanged') return;
+    final argb = call.arguments as int;
+    recordNativeState('setColor', {'color': argb});
+    widget.onColorChanged(Color(argb));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: UiKitView(
-          viewType: 'liquid-glass-color-picker-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: _colorPickerGestureRecognizers,
-        ),
-      );
-    }
-
-    return const SizedBox();
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    return SizedBox.square(
+      dimension: widget.size,
+      child: buildNativeView(gestureRecognizers: NativeGlassGestures.tap),
+    );
   }
 }

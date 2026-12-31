@@ -9,16 +9,21 @@ class LiquidGlassTabBarPreviewPage extends StatefulWidget {
   const LiquidGlassTabBarPreviewPage({super.key, required this.onThemeChanged});
 
   @override
-  State<LiquidGlassTabBarPreviewPage> createState() => _LiquidGlassTabBarPreviewPageState();
+  State<LiquidGlassTabBarPreviewPage> createState() =>
+      _LiquidGlassTabBarPreviewPageState();
 }
 
-class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewPage> {
+class _LiquidGlassTabBarPreviewPageState
+    extends State<LiquidGlassTabBarPreviewPage> {
   int _currentIndex = 0;
   bool _showLabels = true;
   bool _showActionButton = true;
+  bool _showAccessory = false;
+  bool _isPlaying = false;
   bool _useCustomColors = true;
   bool _useBadgeColor = false;
-  LiquidGlassTabBarItemPositioning _positioning = LiquidGlassTabBarItemPositioning.automatic;
+  LiquidGlassTabBarItemPositioning _positioning =
+      LiquidGlassTabBarItemPositioning.automatic;
   double _iconSize = 24;
   double _labelFontSize = 10;
   FontWeight _labelFontWeight = FontWeight.w500;
@@ -29,7 +34,12 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
       return null;
     }
 
-    const palette = <Color>[Color(0xFFFF6B6B), Color(0xFF4CD964), Color(0xFFFFC107), Color(0xFF5AC8FA)];
+    const palette = <Color>[
+      Color(0xFFFF6B6B),
+      Color(0xFF4CD964),
+      Color(0xFFFFC107),
+      Color(0xFF5AC8FA),
+    ];
 
     return palette[index % palette.length];
   }
@@ -70,7 +80,11 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
   }
 
   LiquidGlassTabItem _buildActionButton() {
-    return LiquidGlassTabItem(label: 'Add', icon: const NativeLiquidGlassIcon.sfSymbol('plus'), iconSize: _iconSize);
+    return LiquidGlassTabItem(
+      label: 'Add',
+      icon: const NativeLiquidGlassIcon.sfSymbol('plus'),
+      iconSize: _iconSize,
+    );
   }
 
   @override
@@ -90,7 +104,12 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF0A0E2D), Color(0xFF1F4A73), Color(0xFF6D4FB3), Color(0xFFF07C73)],
+                  colors: [
+                    Color(0xFF0A0E2D),
+                    Color(0xFF1F4A73),
+                    Color(0xFF6D4FB3),
+                    Color(0xFFF07C73),
+                  ],
                 ),
               ),
             ),
@@ -106,7 +125,10 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('Selected tab: ${items[_currentIndex].label}', style: Theme.of(context).textTheme.headlineSmall),
+                            Text(
+                              'Selected tab: ${items[_currentIndex].label}',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
                             const SizedBox(height: 24),
                             FilledButton(
                               onPressed: () {
@@ -119,12 +141,20 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
                                       child: Column(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Text('Bottom Sheet', style: Theme.of(context).textTheme.headlineSmall),
+                                          Text(
+                                            'Bottom Sheet',
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.headlineSmall,
+                                          ),
                                           const SizedBox(height: 16),
-                                          const Text('Check if the tab bar glass effect is clipped below.'),
+                                          const Text(
+                                            'Check if the tab bar glass effect is clipped below.',
+                                          ),
                                           const SizedBox(height: 24),
                                           FilledButton(
-                                            onPressed: () => Navigator.pop(context),
+                                            onPressed: () =>
+                                                Navigator.pop(context),
                                             child: const Text('Close'),
                                           ),
                                         ],
@@ -142,7 +172,9 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
                                   context: context,
                                   builder: (context) => AlertDialog(
                                     title: const Text('Dialog'),
-                                    content: const Text('Check if the tab bar glass effect is clipped behind this dialog.'),
+                                    content: const Text(
+                                      'Check if the tab bar glass effect is clipped behind this dialog.',
+                                    ),
                                     actions: [
                                       TextButton(
                                         onPressed: () => Navigator.pop(context),
@@ -162,11 +194,14 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
                               onPressed: () {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
-                                    builder: (context) => const _PushedFlutterScreen(),
+                                    builder: (context) =>
+                                        const _PushedFlutterScreen(),
                                   ),
                                 );
                               },
-                              child: const Text('Push a Flutter screen, then come back'),
+                              child: const Text(
+                                'Push a Flutter screen, then come back',
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -181,167 +216,220 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
                       ),
                     ),
                   ),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Show labels'),
-                            value: _showLabels,
-                            onChanged: (value) {
-                              setState(() {
-                                _showLabels = value;
-                              });
-                            },
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
                           ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Show trailing action button'),
-                            value: _showActionButton,
-                            onChanged: (value) {
-                              setState(() {
-                                _showActionButton = value;
-                              });
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Custom badge color (Saved tab)'),
-                            value: _useBadgeColor,
-                            onChanged: (value) {
-                              setState(() {
-                                _useBadgeColor = value;
-                              });
-                            },
-                          ),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Use custom selected colors'),
-                            value: _useCustomColors,
-                            onChanged: (value) {
-                              setState(() {
-                                _useCustomColors = value;
-                              });
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text('Item positioning: '),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: DropdownButton<LiquidGlassTabBarItemPositioning>(
-                                  isExpanded: true,
-                                  value: _positioning,
-                                  items: const [
-                                    DropdownMenuItem(value: LiquidGlassTabBarItemPositioning.automatic, child: Text('automatic')),
-                                    DropdownMenuItem(value: LiquidGlassTabBarItemPositioning.fill, child: Text('fill')),
-                                    DropdownMenuItem(value: LiquidGlassTabBarItemPositioning.centered, child: Text('centered')),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Bottom accessory'),
+                                value: _showAccessory,
+                                onChanged: (value) =>
+                                    setState(() => _showAccessory = value),
+                              ),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Show labels'),
+                                value: _showLabels,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _showLabels = value;
+                                  });
+                                },
+                              ),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Show trailing action button',
+                                ),
+                                value: _showActionButton,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _showActionButton = value;
+                                  });
+                                },
+                              ),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Custom badge color (Saved tab)',
+                                ),
+                                value: _useBadgeColor,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _useBadgeColor = value;
+                                  });
+                                },
+                              ),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Use custom selected colors'),
+                                value: _useCustomColors,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _useCustomColors = value;
+                                  });
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  const Text('Item positioning: '),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child:
+                                        DropdownButton<
+                                          LiquidGlassTabBarItemPositioning
+                                        >(
+                                          isExpanded: true,
+                                          value: _positioning,
+                                          items: const [
+                                            DropdownMenuItem(
+                                              value:
+                                                  LiquidGlassTabBarItemPositioning
+                                                      .automatic,
+                                              child: Text('automatic'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value:
+                                                  LiquidGlassTabBarItemPositioning
+                                                      .fill,
+                                              child: Text('fill'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value:
+                                                  LiquidGlassTabBarItemPositioning
+                                                      .centered,
+                                              child: Text('centered'),
+                                            ),
+                                          ],
+                                          onChanged: (value) {
+                                            if (value == null) {
+                                              return;
+                                            }
+                                            setState(() {
+                                              _positioning = value;
+                                            });
+                                          },
+                                        ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  const Text('Icon size'),
+                                  Expanded(
+                                    child: Slider.adaptive(
+                                      min: 16,
+                                      max: 34,
+                                      divisions: 9,
+                                      value: _iconSize,
+                                      label: _iconSize.toStringAsFixed(0),
+                                      onChanged: (value) {
+                                        setState(() {
+                                          _iconSize = value;
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  Text(_iconSize.toStringAsFixed(0)),
+                                ],
+                              ),
+                              if (_showLabels) ...[
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Slider.adaptive(
+                                        min: 9,
+                                        max: 14,
+                                        divisions: 10,
+                                        value: _labelFontSize,
+                                        label: _labelFontSize.toStringAsFixed(
+                                          1,
+                                        ),
+                                        onChanged: (value) {
+                                          setState(() {
+                                            _labelFontSize = value;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    Text(_labelFontSize.toStringAsFixed(1)),
                                   ],
-                                  onChanged: (value) {
-                                    if (value == null) {
-                                      return;
-                                    }
-                                    setState(() {
-                                      _positioning = value;
-                                    });
-                                  },
                                 ),
-                              ),
+                                Row(
+                                  children: [
+                                    const Text('Label weight: '),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: DropdownButton<FontWeight>(
+                                        isExpanded: true,
+                                        value: _labelFontWeight,
+                                        items: const [
+                                          DropdownMenuItem(
+                                            value: FontWeight.w400,
+                                            child: Text('w400'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: FontWeight.w500,
+                                            child: Text('w500'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: FontWeight.w600,
+                                            child: Text('w600'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: FontWeight.w700,
+                                            child: Text('w700'),
+                                          ),
+                                        ],
+                                        onChanged: (value) {
+                                          if (value == null) {
+                                            return;
+                                          }
+                                          setState(() {
+                                            _labelFontWeight = value;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    const Text('Letter spacing'),
+                                    Expanded(
+                                      child: Slider.adaptive(
+                                        min: -0.5,
+                                        max: 2.0,
+                                        divisions: 10,
+                                        value: _labelLetterSpacing,
+                                        label: _labelLetterSpacing
+                                            .toStringAsFixed(1),
+                                        onChanged: (value) {
+                                          setState(() {
+                                            _labelLetterSpacing = value;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    Text(
+                                      _labelLetterSpacing.toStringAsFixed(1),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Text('Icon size'),
-                              Expanded(
-                                child: Slider.adaptive(
-                                  min: 16,
-                                  max: 34,
-                                  divisions: 9,
-                                  value: _iconSize,
-                                  label: _iconSize.toStringAsFixed(0),
-                                  onChanged: (value) {
-                                    setState(() {
-                                      _iconSize = value;
-                                    });
-                                  },
-                                ),
-                              ),
-                              Text(_iconSize.toStringAsFixed(0)),
-                            ],
-                          ),
-                          if (_showLabels) ...[
-                            Row(
-                              children: [ 
-                                Expanded(
-                                  child: Slider.adaptive(
-                                    min: 9,
-                                    max: 14, 
-                                    divisions: 10,
-                                    value: _labelFontSize,
-                                    label: _labelFontSize.toStringAsFixed(1),
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _labelFontSize = value;
-                                      });
-                                    },
-                                  ),
-                                ),
-                                Text(_labelFontSize.toStringAsFixed(1)),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                const Text('Label weight: '),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: DropdownButton<FontWeight>(
-                                    isExpanded: true,
-                                    value: _labelFontWeight,
-                                    items: const [
-                                      DropdownMenuItem(value: FontWeight.w400, child: Text('w400')),
-                                      DropdownMenuItem(value: FontWeight.w500, child: Text('w500')),
-                                      DropdownMenuItem(value: FontWeight.w600, child: Text('w600')),
-                                      DropdownMenuItem(value: FontWeight.w700, child: Text('w700')),
-                                    ],
-                                    onChanged: (value) {
-                                      if (value == null) {
-                                        return;
-                                      }
-                                      setState(() {
-                                        _labelFontWeight = value;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                const Text('Letter spacing'),
-                                Expanded(
-                                  child: Slider.adaptive(
-                                    min: -0.5,
-                                    max: 2.0,
-                                    divisions: 10,
-                                    value: _labelLetterSpacing,
-                                    label: _labelLetterSpacing.toStringAsFixed(1),
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _labelLetterSpacing = value;
-                                      });
-                                    },
-                                  ),
-                                ),
-                                Text(_labelLetterSpacing.toStringAsFixed(1)),
-                              ],
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -364,13 +452,41 @@ class _LiquidGlassTabBarPreviewPageState extends State<LiquidGlassTabBarPreviewP
             });
           },
           onActionButtonPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Action button tapped')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Action button tapped')),
+            );
           },
+          accessory: _showAccessory
+              ? LiquidGlassTabAccessory(
+                  title: 'Now Playing',
+                  subtitle: 'Liquid Glass',
+                  icon: const NativeLiquidGlassIcon.sfSymbol('music.note'),
+                  actions: [
+                    LiquidGlassTabAccessoryAction(
+                      icon: NativeLiquidGlassIcon.sfSymbol(
+                        _isPlaying ? 'pause.fill' : 'play.fill',
+                      ),
+                      semanticLabel: _isPlaying ? 'Pause' : 'Play',
+                      onPressed: () => setState(() => _isPlaying = !_isPlaying),
+                    ),
+                  ],
+                )
+              : null,
           showLabels: _showLabels,
-          labelTextStyle: TextStyle(fontSize: _labelFontSize, fontWeight: _labelFontWeight, letterSpacing: _labelLetterSpacing),
+          labelTextStyle: TextStyle(
+            fontSize: _labelFontSize,
+            fontWeight: _labelFontWeight,
+            letterSpacing: _labelLetterSpacing,
+          ),
           iosItemPositioning: _positioning,
-          iosItemSpacing: _positioning == LiquidGlassTabBarItemPositioning.centered ? 24 : null,
-          iosItemWidth: _positioning == LiquidGlassTabBarItemPositioning.centered ? 72 : null,
+          iosItemSpacing:
+              _positioning == LiquidGlassTabBarItemPositioning.centered
+              ? 24
+              : null,
+          iosItemWidth:
+              _positioning == LiquidGlassTabBarItemPositioning.centered
+              ? 72
+              : null,
         ),
       ),
     );

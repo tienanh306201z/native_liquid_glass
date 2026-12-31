@@ -1,9 +1,8 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
 /// Controller for [LiquidGlassSlider].
@@ -12,31 +11,35 @@ class LiquidGlassSliderController extends ChangeNotifier {
 
   /// Set the slider value programmatically.
   Future<void> setValue(double value, {bool animated = false}) async {
-    await _channel?.invokeMethod<void>('setValue', {'value': value, 'animated': animated});
+    await _channel.call<void>('setValue', {'value': value, 'animated': animated});
   }
 
   /// Update the slider range.
   Future<void> setRange({required double min, required double max}) async {
-    await _channel?.invokeMethod<void>('setRange', {'min': min, 'max': max});
+    await _channel.call<void>('setRange', {'min': min, 'max': max});
   }
 
   /// Enable or disable the slider.
   Future<void> setEnabled(bool enabled) async {
-    await _channel?.invokeMethod<void>('setEnabled', {'enabled': enabled});
+    await _channel.call<void>('setEnabled', {'enabled': enabled});
   }
 }
 
-/// A native iOS slider (UISlider) with Liquid Glass effects on iOS 26+.
+/// A native `UISlider`, whose thumb turns to glass while dragging.
 ///
-/// On iOS, this renders a native `UISlider` through `UiKitView`.
-/// On iOS 26+, the slider automatically receives glass effects during drag
-/// interaction. On non-iOS platforms, it falls back to [Slider.adaptive].
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own control.
 class LiquidGlassSlider extends StatefulWidget {
   /// Current slider value.
   final double value;
 
   /// Called when the slider value changes.
   final ValueChanged<double> onChanged;
+
+  /// Called with the final value when the user lets go of the slider.
+  ///
+  /// Use it for work that is too expensive to do on every [onChanged].
+  final ValueChanged<double>? onChangeEnd;
 
   /// Minimum value.
   final double min;
@@ -62,8 +65,21 @@ class LiquidGlassSlider extends StatefulWidget {
   /// Optional background track tint color.
   final Color? trackBackgroundColor;
 
+  /// Whether to draw the thumb. Without it the slider looks like the system's
+  /// media scrubbers.
+  final bool showThumb;
+
+  /// Where the filled part of the track starts. Defaults to [min].
+  ///
+  /// Set it to 0 on a -1...1 slider, for example, to fill from the middle.
+  final double? neutralValue;
+
   /// Height of the slider area. Defaults to 44.
   final double height;
+
+  /// What VoiceOver calls this control. Without it, VoiceOver can only read the
+  /// value: the native control has no visible label of its own.
+  final String? semanticLabel;
 
   /// Optional controller for imperative updates.
   final LiquidGlassSliderController? controller;
@@ -72,6 +88,7 @@ class LiquidGlassSlider extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.onChangeEnd,
     this.min = 0.0,
     this.max = 1.0,
     this.step,
@@ -80,158 +97,81 @@ class LiquidGlassSlider extends StatefulWidget {
     this.thumbColor,
     this.trackColor,
     this.trackBackgroundColor,
+    this.showThumb = true,
+    this.neutralValue,
     this.height = 44,
+    this.semanticLabel,
     this.controller,
   }) : assert(min < max, 'min must be less than max.'),
        assert(value >= min && value <= max, 'value must be within [min, max].'),
-       assert(step == null || step > 0, 'step must be > 0 when provided.');
+       assert(step == null || step > 0, 'step must be > 0 when provided.'),
+       assert(
+         neutralValue == null || (neutralValue >= min && neutralValue <= max),
+         'neutralValue must be within [min, max].',
+       );
 
   @override
   State<LiquidGlassSlider> createState() => _LiquidGlassSliderState();
 }
 
-class _LiquidGlassSliderState extends State<LiquidGlassSlider> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassSliderState extends State<LiquidGlassSlider> with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  double? _lastValue;
-  double? _lastMin;
-  double? _lastMax;
-  double? _lastStep;
-  bool? _lastEnabled;
-  int? _lastColor;
-  int? _lastThumbColor;
-  int? _lastTrackColor;
-  int? _lastTrackBgColor;
+  String get viewType => 'liquid-glass-slider-view';
 
   @override
-  void initState() {
-    super.initState();
-    _bindController();
-  }
+  NativeGlassProps get nativeProps => {
+    'setRange': {'min': widget.min, 'max': widget.max},
+    'setStep': {'step': widget.step},
+    'setValue': {'value': widget.value},
+    'setEnabled': {'enabled': widget.enabled},
+    'setStyle': {
+      'color': widget.color?.toARGB32(),
+      'thumbColor': widget.thumbColor?.toARGB32(),
+      'trackColor': widget.trackColor?.toARGB32(),
+      'trackBackgroundColor': widget.trackBackgroundColor?.toARGB32(),
+      'showThumb': widget.showThumb,
+      'neutralValue': widget.neutralValue,
+    },
+    'setSemanticLabel': {'semanticLabel': widget.semanticLabel},
+  };
 
   @override
   void didUpdateWidget(covariant LiquidGlassSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      _bindController();
+      if (identical(oldWidget.controller?._channel, nativeChannel)) oldWidget.controller?._channel = null;
+      widget.controller?._channel = nativeChannel;
     }
-    _syncPropsToNativeIfNeeded();
-  }
-
-  void _bindController() {
-    widget.controller?._channel = _nativeChannel;
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    if (_lastValue != widget.value) {
-      await ch.invokeMethod('setValue', {'value': widget.value, 'animated': false});
-      _lastValue = widget.value;
-    }
-    if (_lastMin != widget.min || _lastMax != widget.max) {
-      await ch.invokeMethod('setRange', {'min': widget.min, 'max': widget.max});
-      _lastMin = widget.min;
-      _lastMax = widget.max;
-    }
-    if (_lastStep != widget.step) {
-      await ch.invokeMethod('setStep', {'step': widget.step});
-      _lastStep = widget.step;
-    }
-    if (_lastEnabled != widget.enabled) {
-      await ch.invokeMethod('setEnabled', {'enabled': widget.enabled});
-      _lastEnabled = widget.enabled;
-    }
-    final color = widget.color?.toARGB32();
-    final thumbColor = widget.thumbColor?.toARGB32();
-    final trackColor = widget.trackColor?.toARGB32();
-    final trackBgColor = widget.trackBackgroundColor?.toARGB32();
-    if (_lastColor != color ||
-        _lastThumbColor != thumbColor ||
-        _lastTrackColor != trackColor ||
-        _lastTrackBgColor != trackBgColor) {
-      await ch.invokeMethod('setStyle', {
-        'color': color,
-        'thumbColor': thumbColor,
-        'trackColor': trackColor,
-        'trackBackgroundColor': trackBgColor,
-      });
-      _lastColor = color;
-      _lastThumbColor = thumbColor;
-      _lastTrackColor = trackColor;
-      _lastTrackBgColor = trackBgColor;
-    }
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (!mounted) return;
-    if (call.method == 'valueChanged') {
-      final value = (call.arguments as num).toDouble();
-      // Record the native value before calling onChanged so that the
-      // subsequent didUpdateWidget→_syncPropsToNativeIfNeeded does not
-      // echo the value back unnecessarily.
-      _lastValue = value;
-      widget.onChanged(value);
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-slider-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    widget.controller?._channel = channel;
-    _lastValue = widget.value;
-    _lastMin = widget.min;
-    _lastMax = widget.max;
-    _lastStep = widget.step;
-    _lastEnabled = widget.enabled;
-    _lastColor = widget.color?.toARGB32();
-    _lastThumbColor = widget.thumbColor?.toARGB32();
-    _lastTrackColor = widget.trackColor?.toARGB32();
-    _lastTrackBgColor = widget.trackBackgroundColor?.toARGB32();
-    syncGlassRouteVisibility();
   }
 
   @override
+  void onNativeViewCreated(MethodChannel channel) => widget.controller?._channel = channel;
+
+  @override
   void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
+    if (identical(widget.controller?._channel, nativeChannel)) widget.controller?._channel = null;
     super.dispose();
   }
 
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'value': widget.value,
-      'min': widget.min,
-      'max': widget.max,
-      'step': widget.step,
-      'enabled': widget.enabled,
-      'color': widget.color?.toARGB32(),
-      'thumbColor': widget.thumbColor?.toARGB32(),
-      'trackColor': widget.trackColor?.toARGB32(),
-      'trackBackgroundColor': widget.trackBackgroundColor?.toARGB32(),
-    };
+  @override
+  void onNativeCall(MethodCall call) {
+    // `UISlider` stores a `Float`, so rounding can land just outside the range.
+    final value = (call.arguments as num).toDouble().clamp(widget.min, widget.max);
+    switch (call.method) {
+      case 'valueChanged':
+        recordNativeState('setValue', {'value': value});
+        widget.onChanged(value);
+      case 'interactionEnded':
+        widget.onChangeEnd?.call(value);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return SizedBox(
-        height: widget.height,
-        child: UiKitView(
-          viewType: 'liquid-glass-slider-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-            Factory<HorizontalDragGestureRecognizer>(() => HorizontalDragGestureRecognizer()),
-            Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-          },
-        ),
-      );
-    }
-    return const SizedBox();
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    return SizedBox(
+      height: widget.height,
+      child: buildNativeView(gestureRecognizers: NativeGlassGestures.tapAndHorizontalDrag),
+    );
   }
 }

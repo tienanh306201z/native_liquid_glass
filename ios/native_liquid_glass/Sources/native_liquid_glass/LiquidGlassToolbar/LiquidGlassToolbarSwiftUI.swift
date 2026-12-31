@@ -26,17 +26,9 @@ final class LiquidGlassToolbarViewModel: ObservableObject {
     let tintColor: UIColor?
   }
 
-  struct LabelStyle {
-    var font: Font?
-    var fontWeight: Font.Weight?
-    var letterSpacing: CGFloat?
-
-    static let empty = LabelStyle(font: nil, fontWeight: nil, letterSpacing: nil)
-  }
-
   @Published var items: [Item] = []
   @Published var iconSymbolWeight: Font.Weight = .regular
-  @Published var labelStyle: LabelStyle = .empty
+  @Published var labelStyle: LiquidGlassLabelStyle?
   /// Horizontal gap between adjacent items, in points. Applied per-item
   /// as `itemSpacing / 2` of horizontal padding so the total gap between
   /// adjacent items equals `itemSpacing`.
@@ -51,148 +43,51 @@ final class LiquidGlassToolbarViewModel: ObservableObject {
 
   var onItemTapped: ((String) -> Void)?
 
-  /// Rebuilds all @Published state from a fresh creation-params dict.
-  ///
-  /// The PNG / asset / SVG decoding helpers live on the platform-view
-  /// side (so they're shared with the pre-iOS-26 UIKit path). This
-  /// ViewModel receives them as closures to stay Flutter-agnostic — it
-  /// never references `FlutterStandardTypedData` directly, only the
-  /// caller-supplied `imageDecoder(iconRaw, assetRaw, pointSize)`.
-  func apply(
-    args: [String: Any]?,
-    imageDecoder: (Any?, Any?, Double) -> UIImage?,
-    colorDecoder: (Any?) -> UIColor?
-  ) {
-    items = Self.makeItems(
-      from: args,
-      imageDecoder: imageDecoder,
-      colorDecoder: colorDecoder
-    )
-    iconSymbolWeight = Self.mapFontWeight(args?["iconWeight"] as? String)
-    labelStyle = Self.makeLabelStyle(from: args?["labelStyle"] as? [String: Any])
-    itemSpacing =
-      (args?["itemSpacing"] as? NSNumber).map { CGFloat(truncating: $0) } ?? 8
-    func readPad(_ key: String) -> CGFloat {
-      (args?[key] as? NSNumber).map { CGFloat(truncating: $0) } ?? 0
-    }
+  func apply(_ args: LiquidGlassArguments) {
+    items = args.list("items").enumerated().map { Self.makeItem($0.element, index: $0.offset) }
+    iconSymbolWeight = Self.symbolWeight(args.string("iconWeight"))
+    labelStyle = args.labelStyle("labelStyle")
+    itemSpacing = args.cgFloat("itemSpacing") ?? 8
     capsulePadding = EdgeInsets(
-      top: readPad("paddingTop"),
-      leading: readPad("paddingLeft"),
-      bottom: readPad("paddingBottom"),
-      trailing: readPad("paddingRight")
+      top: args.cgFloat("paddingTop") ?? 0,
+      leading: args.cgFloat("paddingLeft") ?? 0,
+      bottom: args.cgFloat("paddingBottom") ?? 0,
+      trailing: args.cgFloat("paddingRight") ?? 0
     )
-
-    capsuleBorderColor = colorDecoder(args?["borderColor"])
-    capsuleBorderWidth =
-      (args?["borderWidth"] as? NSNumber).map { CGFloat(truncating: $0) } ?? 0
+    capsuleBorderColor = args.color("borderColor")
+    capsuleBorderWidth = args.cgFloat("borderWidth") ?? 0
   }
 
-  // MARK: Builders
-
-  private static func makeItems(
-    from args: [String: Any]?,
-    imageDecoder: (Any?, Any?, Double) -> UIImage?,
-    colorDecoder: (Any?) -> UIColor?
-  ) -> [Item] {
-    let itemDicts = (args?["items"] as? [[String: Any]]) ?? []
-    var items: [Item] = []
-
-    for (index, dict) in itemDicts.enumerated() {
-      let isSpacer = (dict["spacer"] as? Bool) ?? false
-      if isSpacer {
-        let flexible = (dict["flexible"] as? Bool) ?? true
-        if flexible {
-          items.append(
-            Item(
-              id: "__spacer_\(index)__",
-              kind: .flexibleSpacer,
-              label: nil, enabled: true, iconPointSize: 0,
-              tintColor: nil
-            )
-          )
-        } else {
-          let width = CGFloat((dict["width"] as? NSNumber)?.doubleValue ?? 16)
-          items.append(
-            Item(
-              id: "__spacer_\(index)__",
-              kind: .fixedSpacer(width: width),
-              label: nil, enabled: true, iconPointSize: 0,
-              tintColor: nil
-            )
-          )
-        }
-        continue
-      }
-
-      let id = (dict["id"] as? String) ?? ""
-      let sfSymbol = dict["sfSymbol"] as? String
-      let label = dict["label"] as? String
-      let enabled = (dict["enabled"] as? Bool) ?? true
-      let iconSize = (dict["iconSize"] as? NSNumber)?.doubleValue
-      let itemTintColor = colorDecoder(dict["tintColor"])
-
-      let kind: Item.Kind
-      let pointSize: CGFloat
-      if let sfSymbol {
-        kind = .sfSymbol(sfSymbol)
-        pointSize = CGFloat(iconSize ?? 20)
-      } else if let image = imageDecoder(
-        dict["iconDataPng"],
-        dict["assetIconPng"],
-        iconSize ?? 24
-      ) {
-        kind = .image(image)
-        pointSize = CGFloat(iconSize ?? 24)
-      } else {
-        kind = .textOnly
-        pointSize = 0
-      }
-
-      items.append(
-        Item(
-          id: id,
-          kind: kind,
-          label: label,
-          enabled: enabled,
-          iconPointSize: pointSize,
-          tintColor: itemTintColor
-        )
+  private static func makeItem(_ args: LiquidGlassArguments, index: Int) -> Item {
+    if args.bool("spacer") {
+      return Item(
+        id: "__spacer_\(index)__",
+        kind: args.bool("flexible", default: true) ? .flexibleSpacer : .fixedSpacer(width: args.cgFloat("width") ?? 16),
+        label: nil, enabled: true, iconPointSize: 0, tintColor: nil
       )
     }
-
-    return items
-  }
-
-  private static func makeLabelStyle(from dict: [String: Any]?) -> LabelStyle {
-    guard let dict else { return .empty }
-
-    let fontSize = (dict["fontSize"] as? NSNumber).map { CGFloat(truncating: $0) }
-    let fontWeightRaw = (dict["fontWeight"] as? NSNumber)?.intValue
-    let fontFamily = (dict["fontFamily"] as? String)?.trimmingCharacters(
-      in: .whitespacesAndNewlines)
-    let letterSpacing = (dict["letterSpacing"] as? NSNumber).map { CGFloat(truncating: $0) }
-
-    let weight = fontWeightRaw.map { mapFlutterWeightToFontWeight($0) }
-
-    let font: Font?
-    if let fontFamily, !fontFamily.isEmpty {
-      font = .custom(fontFamily, size: fontSize ?? 17)
-    } else if let fontSize {
-      if let weight {
-        font = .system(size: fontSize, weight: weight)
-      } else {
-        font = .system(size: fontSize)
-      }
+    let kind: Item.Kind
+    var pointSize = args.positive("iconSize")
+    if let symbol = args.string("sfSymbol") {
+      pointSize = pointSize ?? 20
+      kind = .sfSymbol(symbol)
+    } else if let image = LiquidGlassImageLoader.image(from: args, size: pointSize ?? 24) {
+      pointSize = pointSize ?? 24
+      kind = .image(image)
     } else {
-      font = nil
+      kind = .textOnly
     }
-
-    return LabelStyle(font: font, fontWeight: weight, letterSpacing: letterSpacing)
+    return Item(
+      id: args.raw["id"] as? String ?? "",
+      kind: kind,
+      label: args.string("label"),
+      enabled: args.bool("enabled", default: true),
+      iconPointSize: pointSize ?? 0,
+      tintColor: args.color("tintColor")
+    )
   }
 
-  // MARK: Weight mapping
-
-  private static func mapFontWeight(_ name: String?) -> Font.Weight {
+  private static func symbolWeight(_ name: String?) -> Font.Weight {
     switch name {
     case "ultraLight": return .ultraLight
     case "thin": return .thin
@@ -203,21 +98,6 @@ final class LiquidGlassToolbarViewModel: ObservableObject {
     case "heavy": return .heavy
     case "black": return .black
     default: return .regular
-    }
-  }
-
-  /// Maps Flutter's `FontWeight` integer (100–900) onto SwiftUI's `Font.Weight`.
-  private static func mapFlutterWeightToFontWeight(_ value: Int) -> Font.Weight {
-    switch value {
-    case ...100: return .ultraLight
-    case ...200: return .thin
-    case ...300: return .light
-    case ...400: return .regular
-    case ...500: return .medium
-    case ...600: return .semibold
-    case ...700: return .bold
-    case ...800: return .heavy
-    default: return .black
     }
   }
 }
@@ -354,7 +234,7 @@ struct LiquidGlassToolbarSwiftUIView: View {
 fileprivate struct ToolbarGroupCapsule: View {
   let items: [LiquidGlassToolbarViewModel.Item]
   let iconSymbolWeight: Font.Weight
-  let labelStyle: LiquidGlassToolbarViewModel.LabelStyle
+  let labelStyle: LiquidGlassLabelStyle?
   let itemSpacing: CGFloat
   /// Padding applied *inside* this capsule — grows the glass pill so
   /// items have breathing room between themselves and the capsule edge.
@@ -452,9 +332,8 @@ fileprivate struct ToolbarGroupCapsule: View {
         .applyForegroundIfPresent(tint)
     case .textOnly:
       Text(item.label ?? item.id)
-        .font(labelStyle.font ?? .body)
-        .fontWeight(labelStyle.fontWeight ?? .regular)
-        .kerning(labelStyle.letterSpacing ?? 0)
+        .font(labelStyle?.swiftUIFont() ?? .body)
+        .kerning(labelStyle?.letterSpacing ?? 0)
         .applyForegroundIfPresent(tint)
     case .flexibleSpacer, .fixedSpacer:
       EmptyView()

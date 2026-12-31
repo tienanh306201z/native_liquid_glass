@@ -1,75 +1,63 @@
-import Flutter
 import SwiftUI
-import UIKit
-
-// MARK: - Data model
 
 @available(iOS 26.0, *)
-struct LiquidGlassButtonData: Identifiable {
-  let id = UUID()
-  let buttonConfig: LiquidGlassButtonConfig
-  let onPressed: () -> Void
-}
+final class LiquidGlassButtonGroupViewModel: ObservableObject {
+  struct State {
+    var buttons: [LiquidGlassButtonConfig]
+    var isHorizontal: Bool
+    var spacing: CGFloat
+    var spacingForGlass: CGFloat
 
-// MARK: - View model
+    init(_ args: LiquidGlassArguments) {
+      buttons = args.list("buttons").map { LiquidGlassButtonConfig($0) }
+      isHorizontal = args.string("axis") != "vertical"
+      spacing = args.cgFloat("spacing") ?? 8
+      spacingForGlass = args.cgFloat("spacingForGlass") ?? 40
+    }
 
-@available(iOS 26.0, *)
-class LiquidGlassButtonGroupViewModel: ObservableObject {
-  @Published var buttons: [LiquidGlassButtonData] = []
-  @Published var axis: Axis = .horizontal
-  @Published var spacing: CGFloat = 8.0
-  @Published var spacingForGlass: CGFloat = 40.0
+    /// Horizontal groups start blending sooner, which closes the gaps between
+    /// icons.
+    var glassSpacing: CGFloat {
+      isHorizontal && buttons.count >= 2 ? max(spacingForGlass, 80) : spacingForGlass
+    }
+  }
 
-  func updateButtons(_ newButtons: [LiquidGlassButtonData]) {
-    buttons = newButtons
+  // One published value, so an update is one SwiftUI invalidation.
+  @Published var state: State
+  var onPressed: ((Int) -> Void)?
+
+  init(state: State) {
+    self.state = state
   }
 }
-
-// MARK: - SwiftUI group view
 
 @available(iOS 26.0, *)
 struct LiquidGlassButtonGroupSwiftUI: View {
   @ObservedObject var viewModel: LiquidGlassButtonGroupViewModel
   @Namespace private var namespace
 
-  /// For horizontal groups with multiple buttons, use a higher effective spacing
-  /// so the glass blend starts sooner and reduces gaps between icons.
-  private var effectiveSpacingForGlass: CGFloat {
-    if viewModel.axis == .horizontal, viewModel.buttons.count >= 2 {
-      return max(viewModel.spacingForGlass, 80)
-    }
-    return viewModel.spacingForGlass
-  }
-
   var body: some View {
-    GlassEffectContainer(spacing: effectiveSpacingForGlass) {
-      if viewModel.axis == .horizontal {
-        HStack(alignment: .center, spacing: viewModel.spacing) {
-          ForEach(viewModel.buttons) { button in
-            LiquidGlassButtonGroupItemView(
-              config: button.buttonConfig,
-              onPressed: button.onPressed,
-              namespace: namespace
-            )
-            .fixedSize(horizontal: true, vertical: false)
-          }
+    let state = viewModel.state
+    let layout =
+      state.isHorizontal
+      ? AnyLayout(HStackLayout(spacing: state.spacing)) : AnyLayout(VStackLayout(spacing: state.spacing))
+    GlassEffectContainer(spacing: state.glassSpacing) {
+      layout {
+        // Identified by position, so updating a button updates it in place
+        // instead of tearing down and rebuilding the whole group.
+        ForEach(Array(state.buttons.enumerated()), id: \.offset) { index, config in
+          LiquidGlassButtonContent(
+            config: config,
+            defaultPadding: EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12),
+            isGrouped: true,
+            namespace: namespace,
+            action: { viewModel.onPressed?(index) }
+          )
+          .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .center)
-      } else {
-        VStack(alignment: .center, spacing: viewModel.spacing) {
-          ForEach(viewModel.buttons) { button in
-            LiquidGlassButtonGroupItemView(
-              config: button.buttonConfig,
-              onPressed: button.onPressed,
-              namespace: namespace
-            )
-            .fixedSize(horizontal: true, vertical: false)
-          }
-        }
-        .frame(minHeight: 0, maxHeight: .infinity, alignment: .center)
       }
+      .frame(maxHeight: .infinity)
     }
-    .frame(minHeight: 0, maxHeight: .infinity, alignment: .center)
-    .ignoresSafeArea()
+    .frame(maxHeight: .infinity)
   }
 }

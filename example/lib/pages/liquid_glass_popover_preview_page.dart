@@ -14,12 +14,12 @@ class LiquidGlassPopoverPreviewPage extends StatefulWidget {
 
 class _LiquidGlassPopoverPreviewPageState extends State<LiquidGlassPopoverPreviewPage> {
   LiquidGlassPopoverHandle? _activeHandle;
+  final GlobalKey _anchorKey = GlobalKey();
   bool _barrierDismissible = true;
   double _preferredWidth = 280;
-  double _preferredHeight = 160;
 
-  void _showPopover(BuildContext context, GlobalKey anchorKey) {
-    final box = anchorKey.currentContext?.findRenderObject() as RenderBox?;
+  void _showPopover() {
+    final box = _anchorKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
 
     final position = box.localToGlobal(Offset.zero);
@@ -30,14 +30,9 @@ class _LiquidGlassPopoverPreviewPageState extends State<LiquidGlassPopoverPrevie
       context: context,
       anchorRect: anchorRect,
       preferredWidth: _preferredWidth,
-      preferredHeight: _preferredHeight,
       barrierDismissible: _barrierDismissible,
-      builder: (ctx) => _PopoverContent(
-        onDismiss: () {
-          _activeHandle?.dismiss();
-          _activeHandle = null;
-        },
-      ),
+      title: 'Popover title',
+      message: 'A native iOS popover. Its title and message are drawn by UIKit.',
     );
   }
 
@@ -49,8 +44,6 @@ class _LiquidGlassPopoverPreviewPageState extends State<LiquidGlassPopoverPrevie
 
   @override
   Widget build(BuildContext context) {
-    final anchorKey = GlobalKey();
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('LiquidGlassPopover preview'),
@@ -70,8 +63,8 @@ class _LiquidGlassPopoverPreviewPageState extends State<LiquidGlassPopoverPrevie
                       Text('Tap the button to show a popover', style: Theme.of(context).textTheme.bodyMedium),
                       const SizedBox(height: 24),
                       FilledButton.icon(
-                        key: anchorKey,
-                        onPressed: () => _showPopover(context, anchorKey),
+                        key: _anchorKey,
+                        onPressed: () => _showPopover(),
                         icon: const Icon(Icons.info_outline_rounded),
                         label: const Text('Show Popover'),
                       ),
@@ -107,21 +100,6 @@ class _LiquidGlassPopoverPreviewPageState extends State<LiquidGlassPopoverPrevie
                           Text(_preferredWidth.toStringAsFixed(0)),
                         ],
                       ),
-                      Row(
-                        children: [
-                          const Text('Height'),
-                          Expanded(
-                            child: Slider.adaptive(
-                              min: 100,
-                              max: 400,
-                              value: _preferredHeight,
-                              label: _preferredHeight.toStringAsFixed(0),
-                              onChanged: (v) => setState(() => _preferredHeight = v),
-                            ),
-                          ),
-                          Text(_preferredHeight.toStringAsFixed(0)),
-                        ],
-                      ),
                     ],
                   ),
                 ),
@@ -129,33 +107,6 @@ class _LiquidGlassPopoverPreviewPageState extends State<LiquidGlassPopoverPrevie
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PopoverContent extends StatelessWidget {
-  final VoidCallback onDismiss;
-
-  const _PopoverContent({required this.onDismiss});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Popover Content', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text('This is a native iOS popover with Liquid Glass effects on iOS 26+.'),
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
-          ),
-        ],
       ),
     );
   }

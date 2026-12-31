@@ -1,13 +1,12 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
-/// A native iOS progress view (UIProgressView) with Liquid Glass effects on iOS 26+.
+/// A native `UIProgressView`.
 ///
-/// On iOS, this renders a native `UIProgressView` through `UiKitView`.
-/// On non-iOS platforms, falls back to Flutter's [LinearProgressIndicator].
+/// Below iOS 26 and on other platforms, a bar drawn by Flutter is shown instead.
 class LiquidGlassProgressView extends StatefulWidget {
   /// Current progress value, from 0.0 to 1.0.
   final double progress;
@@ -33,79 +32,24 @@ class LiquidGlassProgressView extends StatefulWidget {
   State<LiquidGlassProgressView> createState() => _LiquidGlassProgressViewState();
 }
 
-class _LiquidGlassProgressViewState extends State<LiquidGlassProgressView> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassProgressViewState extends State<LiquidGlassProgressView>
+    with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  double? _lastProgress;
-  int? _lastProgressTint;
-  int? _lastTrackTint;
+  String get viewType => 'liquid-glass-progress-view';
 
   @override
-  void didUpdateWidget(covariant LiquidGlassProgressView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncPropsToNativeIfNeeded();
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    try {
-      if (_lastProgress != widget.progress) {
-        await ch.invokeMethod('setProgress', {'progress': widget.progress});
-        _lastProgress = widget.progress;
-      }
-      final pt = widget.progressTintColor?.toARGB32();
-      final tt = widget.trackTintColor?.toARGB32();
-      if (_lastProgressTint != pt || _lastTrackTint != tt) {
-        await ch.invokeMethod('setColors', {'progressTintColor': pt, 'trackTintColor': tt});
-        _lastProgressTint = pt;
-        _lastTrackTint = tt;
-      }
-    } catch (_) {
-      // Native view may be torn down mid-sync (MissingPluginException /
-      // PlatformException); swallow so it doesn't surface as an unhandled
-      // async error.
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-progress-view/$viewId');
-    _nativeChannel = channel;
-    _lastProgress = widget.progress;
-    _lastProgressTint = widget.progressTintColor?.toARGB32();
-    _lastTrackTint = widget.trackTintColor?.toARGB32();
-    syncGlassRouteVisibility();
-  }
-
-  @override
-  void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'progress': widget.progress,
+  NativeGlassProps get nativeProps => {
+    'setProgress': {'progress': widget.progress},
+    'setColors': {
       'progressTintColor': widget.progressTintColor?.toARGB32(),
       'trackTintColor': widget.trackTintColor?.toARGB32(),
-    };
-  }
+    },
+  };
 
   @override
   Widget build(BuildContext context) {
     if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return SizedBox(
-        height: widget.height,
-        child: UiKitView(
-          viewType: 'liquid-glass-progress-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-        ),
-      );
+      return SizedBox(height: widget.height, child: buildNativeView());
     }
 
     return SizedBox(

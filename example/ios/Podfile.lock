@@ -1,25 +1,14 @@
 PODS:
-  - CocoaLumberjack (3.9.0):
-    - CocoaLumberjack/Core (= 3.9.0)
-  - CocoaLumberjack/Core (3.9.0)
   - Flutter (1.0.0)
   - integration_test (0.0.1):
     - Flutter
-  - native_liquid_glass (0.2.10):
+  - native_liquid_glass (0.4.0):
     - Flutter
-    - SVGKit
-  - SVGKit (3.0.0):
-    - CocoaLumberjack (~> 3.0)
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
   - integration_test (from `.symlinks/plugins/integration_test/ios`)
   - native_liquid_glass (from `.symlinks/plugins/native_liquid_glass/ios`)
-
-SPEC REPOS:
-  trunk:
-    - CocoaLumberjack
-    - SVGKit
 
 EXTERNAL SOURCES:
   Flutter:
@@ -30,11 +19,9 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/native_liquid_glass/ios"
 
 SPEC CHECKSUMS:
-  CocoaLumberjack: 5644158777912b7de7469fa881f8a3f259c2512a
-  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
-  native_liquid_glass: c77cd74256902cf8afcc6bf6baf0ebdc11bb4fad
-  SVGKit: 1ad7513f8c74d9652f94ed64ddecda1a23864dea
+  native_liquid_glass: 6abed054f9e64277c266d22336c0e5d221f5158c
 
 PODFILE CHECKSUM: 6a3e7f0189fd7a5e78fec5ccc3f9d3b82f9ef438
 

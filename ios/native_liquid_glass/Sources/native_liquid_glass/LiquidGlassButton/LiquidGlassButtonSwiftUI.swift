@@ -1,9 +1,9 @@
 import SwiftUI
 import UIKit
 
-// MARK: - View Model
+// MARK: - View model
 
-@available(iOS 16.0, *)
+@available(iOS 26.0, *)
 final class LiquidGlassButtonViewModel: ObservableObject {
   @Published var config: LiquidGlassButtonConfig
   var onPressed: (() -> Void)?
@@ -13,327 +13,201 @@ final class LiquidGlassButtonViewModel: ObservableObject {
   }
 }
 
-// MARK: - Badge View
+// MARK: - Root view of a standalone button
 
-@available(iOS 16.0, *)
-struct LiquidGlassButtonBadge: View {
-  let text: String?
-  var backgroundColor: Color = .red
-  var textColor: Color = .white
-  var size: CGFloat?
-
-  var body: some View {
-    if let text, !text.isEmpty {
-      let fontSize = size ?? 12
-      Text(text)
-        .font(.system(size: fontSize, weight: .semibold))
-        .foregroundColor(textColor)
-        .padding(.horizontal, fontSize * 0.42)
-        .padding(.vertical, fontSize * 0.17)
-        .background(backgroundColor)
-        .clipShape(Capsule())
-        .frame(minWidth: fontSize * 1.67, minHeight: fontSize * 1.67)
-    } else {
-      let dotSize = size ?? 10
-      Circle()
-        .fill(backgroundColor)
-        .frame(width: dotSize, height: dotSize)
-    }
-  }
-}
-
-// MARK: - SwiftUI Root View
-
-/// SwiftUI view for LiquidGlassButton. Uses glass effect modifiers on iOS 26+
-/// and standard SwiftUI button styles as fallback on iOS 16–25.
-@available(iOS 16.0, *)
+@available(iOS 26.0, *)
 struct LiquidGlassButtonRootView: View {
   @ObservedObject var viewModel: LiquidGlassButtonViewModel
   @Namespace private var namespace
 
-  private var config: LiquidGlassButtonConfig { viewModel.config }
+  var body: some View {
+    LiquidGlassButtonContent(
+      config: viewModel.config,
+      defaultPadding: viewModel.config.iconOnly
+        ? EdgeInsets() : EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16),
+      isGrouped: false,
+      namespace: namespace,
+      action: { viewModel.onPressed?() }
+    )
+  }
+}
+
+// MARK: - Button
+
+/// A button with its badge. Used standalone and inside a button group.
+@available(iOS 26.0, *)
+struct LiquidGlassButtonContent: View {
+  let config: LiquidGlassButtonConfig
+  let defaultPadding: EdgeInsets
+  /// Grouped buttons share the group's `GlassEffectContainer`.
+  let isGrouped: Bool
+  let namespace: Namespace.ID
+  let action: () -> Void
 
   var body: some View {
     ZStack(alignment: .topTrailing) {
-      if #available(iOS 26.0, *) {
-        ios26Content
+      if !config.isGlass {
+        standardButton
+      } else if isGrouped {
+        glassButton
       } else {
-        standardButtonView
+        GlassEffectContainer(spacing: 0) { glassButton }
       }
-      if config.showBadge {
-        LiquidGlassButtonBadge(
-          text: config.badgeValue,
-          backgroundColor: config.badgeColor.map { Color(uiColor: $0) } ?? .red,
-          textColor: config.badgeTextColor.map { Color(uiColor: $0) } ?? .white,
-          size: config.badgeSize
-        )
-      }
+      if config.showBadge { LiquidGlassButtonBadge(config: config) }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(accessibilityLabel)
+    .accessibilityLabel(config.accessibilityLabel)
+    .accessibilityValue(config.badgeValue ?? "")
     .accessibilityAddTraits(.isButton)
+    .disabled(!config.enabled)
   }
 
-  // MARK: iOS 26+ – glass effect path
-
-  @available(iOS 26.0, *)
-  @ViewBuilder
-  private var ios26Content: some View {
-    if isGlassStyle {
-      GlassEffectContainer(spacing: 40) {
-        Button(action: handlePress) {
-          buttonLabel
-            .padding(resolvedPadding())
-            .frame(width: config.width, height: resolvedFrameHeight())
-            .contentShape(resolvedShape())
-            .glassEffect(resolvedGlass(), in: resolvedShape())
-            .overlay { borderOverlay() }
-            .applyLiquidGlassEffectModifiers(
-              unionId: config.glassEffectUnionId,
-              id: config.glassEffectId,
-              namespace: namespace
-            )
-        }
-        .disabled(!config.enabled)
-        .buttonStyle(LiquidGlassNoHighlightButtonStyle())
-        .allowsHitTesting(config.interaction)
-      }
-    } else {
-      standardButtonView
+  private var glassButton: some View {
+    Button(action: action) {
+      LiquidGlassButtonLabel(config: config)
+        .padding(config.contentInsets ?? defaultPadding)
+        .frame(width: config.width, height: config.height)
+        .contentShape(config.shape)
+        .glassEffect(config.glass, in: config.shape)
+        .overlay { border }
+        .applyLiquidGlassEffectModifiers(
+          unionId: config.glassEffectUnionId,
+          id: config.glassEffectId,
+          namespace: namespace
+        )
     }
+    .buttonStyle(LiquidGlassNoHighlightButtonStyle())
+    .allowsHitTesting(config.interaction)
   }
 
-  /// Strokes the button's shape with the configured border color/width
-  /// on top of the glass material. No-op when unset or zero-width.
   @ViewBuilder
-  private func borderOverlay() -> some View {
+  private var border: some View {
     if config.borderWidth > 0, let color = config.borderColor {
-      resolvedShape()
+      config.shape
         .stroke(Color(uiColor: color), lineWidth: config.borderWidth)
         .allowsHitTesting(false)
     }
   }
 
-  // MARK: Standard SwiftUI button styles (iOS 16–25 and non-glass on iOS 26+)
+  // MARK: Non-glass styles
 
-  @ViewBuilder
-  private var standardButtonView: some View {
-    let tint = resolvedTintColor()
-    // When the caller provides explicit contentInsets, pad the label so those insets
-    // are reflected. Standard button styles add their own padding on top, so this path
-    // is most accurate when the caller uses the glass style for full control.
-    let styledLabel = config.contentInsets != nil
-      ? AnyView(buttonLabel.padding(resolvedPadding()))
-      : AnyView(buttonLabel)
-    Group {
-      if config.buttonStyle == "plain" {
-        Button(action: handlePress) { styledLabel }
-          .buttonStyle(.plain)
-      } else if config.buttonStyle == "gray" {
-        Button(action: handlePress) { styledLabel }
-          .buttonStyle(.bordered)
-          .tint(Color(.systemGray))
-      } else if config.buttonStyle == "filled" || config.buttonStyle == "borderedProminent" {
-        Button(action: handlePress) { styledLabel }
-          .buttonStyle(.borderedProminent)
-          .tint(tint)
-      } else if isGlassStyle {
-        // Glass fallback for iOS < 26: semi-transparent borderedProminent
-        Button(action: handlePress) { styledLabel }
-          .buttonStyle(.borderedProminent)
-          .tint(tint?.opacity(0.22) ?? Color.accentColor.opacity(0.22))
-      } else {
-        // "bordered", "tinted", and others
-        Button(action: handlePress) { styledLabel }
-          .buttonStyle(.bordered)
-          .tint(tint)
+  private var standardButton: some View {
+    let tint = (config.tint ?? config.foregroundColor).map { Color(uiColor: $0) }
+    // The system styles add their own padding on top of explicit insets.
+    let button = Button(action: action) {
+      LiquidGlassButtonLabel(config: config).padding(config.contentInsets ?? EdgeInsets())
+    }
+    return Group {
+      switch config.buttonStyle {
+      case "plain":
+        button.buttonStyle(.plain)
+      case "gray":
+        button.buttonStyle(.bordered).tint(Color(.systemGray))
+      case "filled", "borderedProminent":
+        button.buttonStyle(.borderedProminent).tint(tint)
+      default:
+        button.buttonStyle(.bordered).tint(tint)
       }
     }
-    .disabled(!config.enabled)
     .allowsHitTesting(config.interaction)
-    .frame(width: config.width, height: resolvedFrameHeight())
-    .clipShape(resolvedShape())
+    .frame(width: config.width, height: config.height)
+    .clipShape(config.shape)
   }
+}
 
-  // MARK: Label content
+// MARK: - Label
 
-  @ViewBuilder
-  private var buttonLabel: some View {
+@available(iOS 26.0, *)
+struct LiquidGlassButtonLabel: View {
+  let config: LiquidGlassButtonConfig
+
+  var body: some View {
     if config.iconOnly {
-      iconView
-        .foregroundColor(effectiveIconColor)
-    } else if config.imagePlacement == "trailing" {
-      HStack(spacing: config.imagePadding) {
-        textLabel
-        iconView.foregroundColor(effectiveIconColor)
-      }
-    } else if config.imagePlacement == "top" {
-      VStack(spacing: config.imagePadding) {
-        iconView.foregroundColor(effectiveIconColor)
-        textLabel
-      }
-    } else if config.imagePlacement == "bottom" {
-      VStack(spacing: config.imagePadding) {
-        textLabel
-        iconView.foregroundColor(effectiveIconColor)
-      }
+      icon
     } else {
-      // "leading" (default)
-      HStack(spacing: config.imagePadding) {
-        iconView.foregroundColor(effectiveIconColor)
-        textLabel
+      switch config.imagePlacement {
+      case "trailing": HStack(spacing: config.imagePadding) { text; icon }
+      case "top": VStack(spacing: config.imagePadding) { icon; text }
+      case "bottom": VStack(spacing: config.imagePadding) { text; icon }
+      default: HStack(spacing: config.imagePadding) { icon; text }
       }
     }
   }
 
   @ViewBuilder
-  private var iconView: some View {
-    if config.assetIconPng != nil || config.iconDataPng != nil,
-      let uiImage = config.resolvedImage()
-    {
-      Image(uiImage: uiImage)
-        .renderingMode(.template)
-        .resizable()
-        .scaledToFit()
-        .frame(width: config.iconSize, height: config.iconSize)
-    } else if let symbolName = config.sfSymbolName {
-      Image(systemName: symbolName)
+  private var icon: some View {
+    if let image = config.image {
+      Image(uiImage: image)
+        .foregroundColor(config.resolvedIconColor)
+    } else if let symbol = config.sfSymbolName {
+      Image(systemName: symbol)
         .font(.system(size: config.iconSize, weight: .semibold))
+        .foregroundColor(config.resolvedIconColor)
     }
   }
 
-  private var textLabel: some View {
+  private var text: some View {
     Text(config.title ?? "Button")
       .lineLimit(config.maxLines)
       .multilineTextAlignment(.leading)
-      .font(resolvedFont())
+      .font(config.labelStyle?.swiftUIFont())
       .kerning(config.labelStyle?.letterSpacing ?? 0)
-      .foregroundColor(effectiveTextColor)
+      .foregroundColor(config.textColor)
   }
+}
 
-  // MARK: Color resolution
+// MARK: - Badge
 
-  private var effectiveIconColor: Color? {
-    // Explicit icon color always wins.
-    if let c = config.iconColor { return Color(uiColor: c) }
-    if config.iconOnly {
-      // icon-only: labelColor > foregroundColor > tint (mirrors UIKit button.tintColor chain)
-      if let c = config.labelColor { return Color(uiColor: c) }
-      if let c = config.foregroundColor { return Color(uiColor: c) }
-      if let c = config.tint { return Color(uiColor: c) }
-      return nil
-    }
-    // text+icon: icon adopts the same colour as the text so both stay in sync,
-    // matching UIKit's baseForegroundColor which colours both text and icon together.
-    return effectiveTextColor
-  }
+@available(iOS 26.0, *)
+struct LiquidGlassButtonBadge: View {
+  let config: LiquidGlassButtonConfig
 
-  private var effectiveTextColor: Color? {
-    let isBackgroundTintStyle = ["filled", "borderedProminent", "prominentGlass"].contains(
-      config.buttonStyle)
-    if isBackgroundTintStyle {
-      if let c = config.labelColor { return Color(uiColor: c) }
-      if let c = config.foregroundColor { return Color(uiColor: c) }
-      return nil
-    }
-    if let c = config.labelColor { return Color(uiColor: c) }
-    if let c = config.foregroundColor { return Color(uiColor: c) }
-    if let c = config.tint { return Color(uiColor: c) }
-    return nil
-  }
-
-  private func resolvedTintColor() -> Color? {
-    if let c = config.tint { return Color(uiColor: c) }
-    if let c = config.foregroundColor { return Color(uiColor: c) }
-    return nil
-  }
-
-  // MARK: Font resolution
-
-  private func resolvedFont() -> Font? {
-    guard let style = config.labelStyle else { return nil }
-    let size = style.fontSize ?? 17.0
-    if let family = style.fontFamily {
-      return .custom(family, size: size)
-    }
-    let weight = style.fontWeight.map { mapToSwiftUIWeight($0) } ?? .regular
-    return .system(size: size, weight: weight)
-  }
-
-  private func mapToSwiftUIWeight(_ uiWeight: UIFont.Weight) -> Font.Weight {
-    switch uiWeight {
-    case .ultraLight: return .ultraLight
-    case .thin: return .thin
-    case .light: return .light
-    case .medium: return .medium
-    case .semibold: return .semibold
-    case .bold: return .bold
-    case .heavy: return .heavy
-    case .black: return .black
-    default: return .regular
+  var body: some View {
+    let background = config.badgeColor.map { Color(uiColor: $0) } ?? .red
+    if let value = config.badgeValue {
+      let size = config.badgeSize ?? 12
+      Text(value)
+        .font(.system(size: size, weight: .semibold))
+        .foregroundColor(config.badgeTextColor.map { Color(uiColor: $0) } ?? .white)
+        .padding(.horizontal, size * 0.42)
+        .padding(.vertical, size * 0.17)
+        .background(background)
+        .clipShape(Capsule())
+        .frame(minWidth: size * 1.67, minHeight: size * 1.67)
+        .allowsHitTesting(false)
+    } else {
+      let size = config.badgeSize ?? 10
+      Circle()
+        .fill(background)
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
     }
   }
+}
 
-  // MARK: Shape, sizing, padding
+// MARK: - Modifiers
 
-  private func resolvedShape() -> AnyShape {
-    if let r = config.borderRadius {
-      return AnyShape(RoundedRectangle(cornerRadius: r))
+@available(iOS 26.0, *)
+extension View {
+  @ViewBuilder
+  func applyLiquidGlassEffectModifiers(unionId: String?, id: String?, namespace: Namespace.ID) -> some View {
+    switch (unionId, id) {
+    case let (unionId?, id?):
+      glassEffectUnion(id: unionId, namespace: namespace).glassEffectID(id, in: namespace)
+    case let (unionId?, nil):
+      glassEffectUnion(id: unionId, namespace: namespace)
+    case let (nil, id?):
+      glassEffectID(id, in: namespace)
+    case (nil, nil):
+      self
     }
-    return AnyShape(Capsule())
   }
+}
 
-  private func resolvedFrameHeight() -> CGFloat? {
-    config.height > 0 ? config.height : nil
-  }
-
-  private func resolvedPadding() -> EdgeInsets {
-    if let insets = config.contentInsets {
-      return EdgeInsets(
-        top: insets.top,
-        leading: insets.leading,
-        bottom: insets.bottom,
-        trailing: insets.trailing
-      )
-    }
-    if config.iconOnly {
-      return EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
-    }
-    return EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
-  }
-
-  // MARK: Glass effect
-
-  @available(iOS 26.0, *)
-  private func resolvedGlass() -> Glass {
-    let isProminent =
-      config.buttonStyle == "prominentGlass" || config.buttonStyle == "automatic"
-
-    var glass = Glass.regular
-    if config.interactive {
-      glass = glass.interactive()
-    }
-    if let tint = config.tint {
-      glass = glass.tint(Color(uiColor: tint))
-    } else if isProminent {
-      glass = glass.tint(Color.accentColor.opacity(0.25))
-    }
-    return glass
-  }
-
-  // MARK: Helpers
-
-  private var isGlassStyle: Bool {
-    config.buttonStyle == "glass" || config.buttonStyle == "prominentGlass"
-      || config.buttonStyle == "automatic"
-  }
-
-  private var accessibilityLabel: String {
-    config.title ?? config.sfSymbolName ?? "Button"
-  }
-
-  private func handlePress() {
-    guard config.enabled else { return }
-    viewModel.onPressed?()
+/// Leaves press feedback to the interactive glass.
+@available(iOS 26.0, *)
+struct LiquidGlassNoHighlightButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
   }
 }

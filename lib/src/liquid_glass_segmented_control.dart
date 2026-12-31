@@ -1,16 +1,17 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
-/// A native iOS segmented control (UISegmentedControl) with Liquid Glass
-/// effects on iOS 26+.
+/// A native `UISegmentedControl`, whose selection turns to glass while dragging.
 ///
-/// On iOS, this renders a native `UISegmentedControl` through `UiKitView`.
-/// On non-iOS platforms, it falls back to a Flutter [SegmentedButton].
+/// This is a controlled widget: if [onValueChanged] does not lead to a rebuild
+/// with the new [selectedIndex], the selection goes back.
+///
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own control.
 class LiquidGlassSegmentedControl extends StatefulWidget {
   /// Labels for each segment.
   final List<String> labels;
@@ -24,7 +25,7 @@ class LiquidGlassSegmentedControl extends StatefulWidget {
   /// Whether the control is interactive.
   final bool enabled;
 
-  /// Optional tint color.
+  /// Optional color of the selected segment.
   final Color? color;
 
   /// Height of the control. Defaults to 32.
@@ -45,110 +46,34 @@ class LiquidGlassSegmentedControl extends StatefulWidget {
   State<LiquidGlassSegmentedControl> createState() => _LiquidGlassSegmentedControlState();
 }
 
-class _LiquidGlassSegmentedControlState extends State<LiquidGlassSegmentedControl> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassSegmentedControlState extends State<LiquidGlassSegmentedControl>
+    with LiquidGlassRouteSuppression, NativeGlassView {
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-
-  // Incremental prop tracking
-  int? _lastSelectedIndex;
-  bool? _lastEnabled;
-  int? _lastColor;
+  String get viewType => 'liquid-glass-segmented-control-view';
 
   @override
-  void didUpdateWidget(covariant LiquidGlassSegmentedControl oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!listEquals(widget.labels, oldWidget.labels)) {
-      _syncSegmentsToNative();
-    }
-    _syncPropsToNativeIfNeeded();
-  }
+  NativeGlassProps get nativeProps => {
+    'updateSegments': {'labels': widget.labels},
+    'setSelectedIndex': {'selectedIndex': widget.selectedIndex},
+    'setEnabled': {'enabled': widget.enabled},
+    'setColor': {'color': widget.color?.toARGB32()},
+  };
 
   @override
-  void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  // ─── Native sync helpers ──────────────────────────────────────────────────────
-
-  Future<void> _syncSegmentsToNative() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-    await ch.invokeMethod('updateSegments', _buildSegmentParams());
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    if (_lastSelectedIndex != widget.selectedIndex) {
-      await ch.invokeMethod('setSelectedIndex', {'index': widget.selectedIndex, 'animated': true});
-      _lastSelectedIndex = widget.selectedIndex;
-    }
-    if (_lastEnabled != widget.enabled) {
-      await ch.invokeMethod('setEnabled', {'enabled': widget.enabled});
-      _lastEnabled = widget.enabled;
-    }
-    final color = widget.color?.toARGB32();
-    if (_lastColor != color) {
-      await ch.invokeMethod('setColor', {'color': color});
-      _lastColor = color;
-    }
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (!mounted) return;
-    if (call.method == 'valueChanged') {
-      final index = call.arguments as int? ?? 0;
-      _lastSelectedIndex = index;
-      widget.onValueChanged(index);
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-segmented-control-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    _lastSelectedIndex = widget.selectedIndex;
-    _lastEnabled = widget.enabled;
-    _lastColor = widget.color?.toARGB32();
-    syncGlassRouteVisibility();
-  }
-
-  // ─── Params builders ──────────────────────────────────────────────────────────
-
-  Map<String, Object?> _buildSegmentParams() {
-    return <String, Object?>{'labels': widget.labels};
-  }
-
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      ..._buildSegmentParams(),
-      'selectedIndex': widget.selectedIndex,
-      'enabled': widget.enabled,
-      'color': widget.color?.toARGB32(),
-    };
+  void onNativeCall(MethodCall call) {
+    if (call.method != 'valueChanged') return;
+    final index = call.arguments as int;
+    recordNativeState('setSelectedIndex', {'selectedIndex': index});
+    widget.onValueChanged(index);
+    revertIfRejected();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return SizedBox(
-        height: widget.height,
-        child: UiKitView(
-          viewType: 'liquid-glass-segmented-control-view',
-          creationParams: _buildCreationParams(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-            Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-          },
-        ),
-      );
-    }
-
-    return const SizedBox();
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    return SizedBox(
+      height: widget.height,
+      child: buildNativeView(gestureRecognizers: NativeGlassGestures.tapAndHorizontalDrag),
+    );
   }
 }

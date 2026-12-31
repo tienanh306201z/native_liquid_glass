@@ -121,9 +121,9 @@ class NativeLiquidGlassIcon {
   /// Returns a map with keys the native side expects:
   /// - `'sfSymbolName'` — SF Symbol string (or null).
   /// - `'iconDataPng'` — rasterized PNG bytes from IconData (or null).
-  /// - `'assetIconPng'` — raw asset bytes (or null).
+  /// - `'assetIconPng'` — image bytes of an asset (or null).
   ///
-  /// Call [resolveNativePayload] first to populate PNG bytes.
+  /// Call [resolveIconPayload] first to populate the image bytes.
   Map<String, Object?> toNativeMap(NativeLiquidGlassIconPayload? payload) {
     return <String, Object?>{
       'sfSymbolName': sfSymbolName,
@@ -163,7 +163,7 @@ class NativeLiquidGlassIconPayload {
   /// Rasterized PNG bytes for an [IconData] icon.
   final Uint8List? iconDataPng;
 
-  /// Raw file bytes for an asset icon.
+  /// Image bytes for an asset icon. SVG assets are rasterized to PNG.
   final Uint8List? assetIconPng;
 
   const NativeLiquidGlassIconPayload({this.iconDataPng, this.assetIconPng});
@@ -174,117 +174,126 @@ class NativeLiquidGlassIconPayload {
 }
 
 // ---------------------------------------------------------------------------
-// PNG rasterization & asset loading (reuses cached helpers)
+// Payload resolution
 // ---------------------------------------------------------------------------
 
-final Map<String, Uint8List?> _iconPngCache = <String, Uint8List?>{};
-final Map<String, Uint8List?> _assetBytesCache = <String, Uint8List?>{};
+/// Icons are rasterized once at this logical size; the native side scales them.
+const double _iconCanvasSize = 64;
+
+const NativeLiquidGlassIconPayload _emptyPayload = NativeLiquidGlassIconPayload();
+
+final Map<Object, NativeLiquidGlassIconPayload> _payloads = {};
+
+/// Resolutions in flight, so widgets that request the same icon at the same time
+/// share one rasterization.
+final Map<Object, Future<NativeLiquidGlassIconPayload>> _pendingPayloads = {};
 
 /// Clears all internal icon payload caches.
 void clearNativeLiquidGlassIconCaches() {
-  _iconPngCache.clear();
-  _assetBytesCache.clear();
+  _payloads.clear();
+  _pendingPayloads.clear();
+}
+
+/// Returns the payload for [icon] if it is available without waiting: always for
+/// SF Symbols, and for other icons once they have been resolved before.
+///
+/// Lets a widget build its native view in the first frame instead of showing a
+/// placeholder.
+NativeLiquidGlassIconPayload? resolvedIconPayload(NativeLiquidGlassIcon? icon) {
+  if (icon == null || icon.isSfSymbol) return _emptyPayload;
+  return _payloads[_payloadKey(icon)];
 }
 
 /// Resolves the native binary payload for [icon].
 ///
-/// For SF Symbols this returns an empty payload immediately.
-/// For [IconData] and asset icons the data is rasterized / loaded
-/// asynchronously and cached.
+/// For SF Symbols this returns an empty payload. [IconData] and SVG assets are
+/// rasterized, other assets are loaded; both are cached.
 Future<NativeLiquidGlassIconPayload> resolveIconPayload(NativeLiquidGlassIcon? icon) async {
-  if (icon == null) {
-    return const NativeLiquidGlassIconPayload();
-  }
+  final resolved = resolvedIconPayload(icon);
+  if (resolved != null) return resolved;
 
-  switch (icon._type) {
-    case _IconSourceType.sfSymbol:
-      return const NativeLiquidGlassIconPayload();
+  final key = _payloadKey(icon!);
+  return _pendingPayloads[key] ??= _loadPayload(icon).then((payload) {
+    _pendingPayloads.remove(key);
+    return _payloads[key] = payload;
+  });
+}
 
-    case _IconSourceType.iconData:
-      final png = await _encodeIconDataAsPng(icon.iconDataValue!);
-      return NativeLiquidGlassIconPayload(iconDataPng: png);
+Object _payloadKey(NativeLiquidGlassIcon icon) => (icon, _devicePixelRatio);
 
-    case _IconSourceType.asset:
-      final bytes = await _loadAssetBytes(icon.assetPath!);
-      return NativeLiquidGlassIconPayload(assetIconPng: bytes);
+Future<NativeLiquidGlassIconPayload> _loadPayload(NativeLiquidGlassIcon icon) async {
+  // An icon that cannot be loaded leaves its slot empty rather than taking the
+  // whole bar down with it.
+  try {
+    if (icon.isIconData) return NativeLiquidGlassIconPayload(iconDataPng: await _rasterizeGlyph(icon.iconDataValue!));
+    return NativeLiquidGlassIconPayload(assetIconPng: await _loadAsset(icon.assetPath!));
+  } catch (error) {
+    assert(() {
+      debugPrint('native_liquid_glass: could not load icon ${icon.assetPath ?? icon.iconDataValue}: $error');
+      return true;
+    }());
+    return _emptyPayload;
   }
 }
 
-Future<Uint8List?> _encodeIconDataAsPng(IconData iconData) async {
-  final dpr = _currentDevicePixelRatio();
-  final cacheKey = _iconCacheKeyWithDpr(iconData, dpr);
-  if (_iconPngCache.containsKey(cacheKey)) {
-    return _iconPngCache[cacheKey];
-  }
+Future<Uint8List> _loadAsset(String path) async {
+  final data = await rootBundle.load(path);
+  final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  return path.toLowerCase().endsWith('.svg') ? _rasterizeSvg(bytes) : bytes;
+}
 
+Future<Uint8List> _rasterizeSvg(Uint8List bytes) async {
+  final info = await vg.loadPicture(SvgBytesLoader(bytes), null);
   try {
-    const canvasSize = 64.0;
-    const iconSize = 34.0;
-    final physicalSize = (canvasSize * dpr).round();
+    final scale = _iconCanvasSize / info.size.longestSide;
+    return await _encodePng(info.size * scale, (canvas) {
+      canvas.scale(scale);
+      canvas.drawPicture(info.picture);
+    });
+  } finally {
+    info.picture.dispose();
+  }
+}
 
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    canvas.scale(dpr);
-    final textPainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(iconData.codePoint),
-        style: TextStyle(
-          inherit: false,
-          color: const Color(0xFFFFFFFF),
-          fontSize: iconSize,
-          fontFamily: iconData.fontFamily,
-          package: iconData.fontPackage,
-        ),
+Future<Uint8List> _rasterizeGlyph(IconData icon) {
+  // The glyph is drawn smaller than the canvas because some fonts paint outside
+  // their em box; the native side trims the padding.
+  final painter = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: String.fromCharCode(icon.codePoint),
+      style: TextStyle(
+        inherit: false,
+        color: const Color(0xFFFFFFFF),
+        fontSize: 34,
+        fontFamily: icon.fontFamily,
+        package: icon.fontPackage,
       ),
-    )..layout();
-
-    final offset = Offset((canvasSize - textPainter.width) / 2, (canvasSize - textPainter.height) / 2);
-    textPainter.paint(canvas, offset);
-
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(physicalSize, physicalSize);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    final bytes = byteData?.buffer.asUint8List();
-
-    _iconPngCache[cacheKey] = bytes;
-    return bytes;
-  } catch (_) {
-    _iconPngCache[cacheKey] = null;
-    return null;
-  }
+    ),
+  )..layout();
+  const size = Size.square(_iconCanvasSize);
+  return _encodePng(size, (canvas) {
+    painter.paint(canvas, Offset((size.width - painter.width) / 2, (size.height - painter.height) / 2));
+    painter.dispose();
+  });
 }
 
-Future<Uint8List?> _loadAssetBytes(String assetPath) async {
-  if (_assetBytesCache.containsKey(assetPath)) {
-    return _assetBytesCache[assetPath];
-  }
-
+Future<Uint8List> _encodePng(Size size, void Function(Canvas canvas) paint) async {
+  final ratio = _devicePixelRatio;
+  final recorder = ui.PictureRecorder();
+  paint(Canvas(recorder)..scale(ratio));
+  final picture = recorder.endRecording();
+  final image = await picture.toImage((size.width * ratio).ceil(), (size.height * ratio).ceil());
   try {
-    final byteData = await rootBundle.load(assetPath);
-    final bytes = byteData.buffer.asUint8List();
-    _assetBytesCache[assetPath] = bytes;
-    return bytes;
-  } catch (_) {
-    _assetBytesCache[assetPath] = null;
-    return null;
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+    picture.dispose();
   }
 }
 
-String _iconCacheKeyWithDpr(IconData iconData, double dpr) {
-  return [
-    iconData.codePoint,
-    iconData.fontFamily,
-    iconData.fontPackage,
-    iconData.matchTextDirection,
-    dpr.toStringAsFixed(2),
-  ].join('|');
-}
-
-double _currentDevicePixelRatio() {
+double get _devicePixelRatio {
   final views = ui.PlatformDispatcher.instance.views;
-  if (views.isEmpty) {
-    return 3.0;
-  }
-  return views.first.devicePixelRatio;
+  return views.isEmpty ? 3 : views.first.devicePixelRatio;
 }

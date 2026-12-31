@@ -36,6 +36,13 @@ mixin LiquidGlassRouteSuppression<T extends StatefulWidget> on State<T> {
     syncGlassRouteVisibility();
   }
 
+  /// Like [syncGlassRouteVisibility], for a native view that was just created and
+  /// is therefore visible whatever its predecessor was told.
+  void resetGlassRouteVisibility() {
+    _glassRouteCurrent = true;
+    syncGlassRouteVisibility();
+  }
+
   /// Checks [ModalRoute.of]`.isCurrent` and tells the native view to
   /// hide or show accordingly. Call this from [onPlatformViewCreated]
   /// as well so the initial state is correct.

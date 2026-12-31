@@ -4,7 +4,7 @@ import UIKit
 // MARK: - SwiftUI Search Bar (iOS 26+)
 
 @available(iOS 26.0, *)
-class LiquidGlassSearchBarViewModel: ObservableObject {
+final class LiquidGlassSearchBarViewModel: ObservableObject {
   @Published var placeholder: String = "Search"
   @Published var expandable: Bool = true
   @Published var showCancelButton: Bool = true
@@ -18,9 +18,7 @@ class LiquidGlassSearchBarViewModel: ObservableObject {
   @Published var interactive: Bool = true
   @Published var textFont: Font? = nil
   @Published var textLetterSpacing: CGFloat? = nil
-  var glassEffectUnionId: String? = nil
-  var glassEffectId: String? = nil
-  var borderRadius: CGFloat? = nil
+  @Published var borderRadius: CGFloat? = nil
 
   // MARK: - Command state (driven by the host via the method channel)
   //
@@ -47,14 +45,14 @@ class LiquidGlassSearchBarViewModel: ObservableObject {
   }
 
   func expand() {
-    if !isExpanded {
+    if !isExpanded, expandable {
       isExpanded = true
       onExpandStateChanged?(true)
     }
   }
 
   func collapse() {
-    if isExpanded {
+    if isExpanded, expandable {
       isExpanded = false
       searchText = ""
       isFocused = false
@@ -79,7 +77,6 @@ struct LiquidGlassSearchBarSwiftUI: View {
   @ObservedObject var viewModel: LiquidGlassSearchBarViewModel
   @FocusState private var isFocused: Bool
   @Namespace private var animation
-  @Namespace private var glassNamespace
 
   // Expansion and text are owned by the view model so the host can drive
   // `expand/collapse/clear/setText/focus/unfocus` over the method channel.
@@ -88,9 +85,10 @@ struct LiquidGlassSearchBarSwiftUI: View {
     Binding(get: { viewModel.searchText }, set: { viewModel.searchText = $0 })
   }
 
-  init(viewModel: LiquidGlassSearchBarViewModel, initiallyExpanded: Bool) {
-    self.viewModel = viewModel
-    viewModel.isExpanded = initiallyExpanded || !viewModel.expandable
+  private var prompt: Text {
+    let text = Text(viewModel.placeholder)
+    guard let color = viewModel.placeholderColor else { return text }
+    return text.foregroundStyle(color)
   }
 
   private var resolvedShape: AnyShape {
@@ -112,7 +110,8 @@ struct LiquidGlassSearchBarSwiftUI: View {
 
         if isExpanded {
           // Text field
-          TextField(viewModel.placeholder, text: searchText)
+          TextField("", text: searchText, prompt: prompt)
+            .accessibilityLabel(viewModel.placeholder)
             .foregroundColor(viewModel.textColor ?? .primary)
             .font(viewModel.textFont)
             .focused($isFocused)
@@ -129,12 +128,12 @@ struct LiquidGlassSearchBarSwiftUI: View {
           if !viewModel.searchText.isEmpty {
             Button(action: {
               viewModel.searchText = ""
-              viewModel.onTextChanged?("")
             }) {
               Image(systemName: "xmark.circle.fill")
                 .font(.system(size: 16))
                 .foregroundColor(viewModel.placeholderColor ?? .secondary)
             }
+            .accessibilityLabel("Clear text")
             .transition(.opacity.combined(with: .scale))
           }
         }
@@ -144,10 +143,6 @@ struct LiquidGlassSearchBarSwiftUI: View {
       .frame(maxWidth: isExpanded ? .infinity : 44)
       .glassEffect(
         viewModel.interactive ? Glass.regular.interactive() : Glass.regular, in: resolvedShape
-      )
-      .applySearchBarGlassModifiers(
-        unionId: viewModel.glassEffectUnionId, effectId: viewModel.glassEffectId,
-        namespace: glassNamespace
       )
       .contentShape(resolvedShape)
       .onTapGesture {
@@ -166,10 +161,9 @@ struct LiquidGlassSearchBarSwiftUI: View {
       if viewModel.showCancelButton && isExpanded {
         Button(action: {
           withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            viewModel.isExpanded = false
             viewModel.searchText = ""
             isFocused = false
-            viewModel.onExpandStateChanged?(false)
+            viewModel.collapse()
             viewModel.onCancelTapped?()
           }
         }) {
@@ -192,27 +186,6 @@ struct LiquidGlassSearchBarSwiftUI: View {
       if viewModel.isFocused != newValue {
         viewModel.isFocused = newValue
       }
-    }
-  }
-}
-
-@available(iOS 26.0, *)
-extension View {
-  @ViewBuilder
-  fileprivate func applySearchBarGlassModifiers(
-    unionId: String?, effectId: String?, namespace: Namespace.ID
-  ) -> some View {
-    if let uid = unionId {
-      if let eid = effectId {
-        self.glassEffectUnion(id: uid, namespace: namespace)
-          .glassEffectID(eid, in: namespace)
-      } else {
-        self.glassEffectUnion(id: uid, namespace: namespace)
-      }
-    } else if let eid = effectId {
-      self.glassEffectID(eid, in: namespace)
-    } else {
-      self
     }
   }
 }

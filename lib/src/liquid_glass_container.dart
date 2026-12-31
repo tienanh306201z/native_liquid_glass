@@ -1,23 +1,21 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter/services.dart';
 
+import 'liquid_glass_layer.dart';
 import 'shares/liquid_glass_config.dart';
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_view.dart';
 import 'utils/native_liquid_glass_utils.dart';
 
-/// A container widget that applies a native Liquid Glass effect to its child.
+/// Puts native Liquid Glass behind [child].
 ///
-/// On iOS 26+, the child is rendered inside a native `UIView` with a
-/// `UIGlassEffect` overlay. On unsupported platforms, the child is returned
-/// unchanged.
+/// Taps on widgets inside [child] reach them as usual; [onTap] fires for taps
+/// nothing in [child] handles. When [LiquidGlassConfig.interactive] is true and
+/// [onTap] is set, the glass springs under the finger.
 ///
-/// When [config.interactive] is true, the container shows a spring press
-/// animation (scale down / bounce back) on tap, matching the feel of
-/// [LiquidGlassButton].
+/// Each container hosts one native view. If a screen has several, wrap them in a
+/// [LiquidGlassLayer] so that they share a single one.
 ///
-/// Child widgets receive touch events normally — tapping a button inside
-/// the container triggers the button, not the container's [onTap].
+/// Below iOS 26 and on other platforms, [child] is shown without glass.
 class LiquidGlassContainer extends StatefulWidget {
   /// The widget to apply the glass effect to.
   final Widget child;
@@ -55,163 +53,107 @@ class LiquidGlassContainer extends StatefulWidget {
   State<LiquidGlassContainer> createState() => _LiquidGlassContainerState();
 }
 
-class _LiquidGlassContainerState extends State<LiquidGlassContainer> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
+class _LiquidGlassContainerState extends State<LiquidGlassContainer> {
+  final GlobalKey<_StandaloneGlassState> _standaloneKey = GlobalKey();
+  final GlobalKey _slotKey = GlobalKey();
+
+  LiquidGlassLayerScope? _layer;
 
   @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  String? _lastEffect;
-  String? _lastShape;
-  double? _lastCornerRadius;
-  int? _lastTint;
-  bool? _lastInteractive;
-  String? _lastGlassEffectUnionId;
-  String? _lastGlassEffectId;
-  List<LiquidGlassPathOp>? _lastCustomPath;
-  Size? _lastCustomPathSize;
-  int? _lastBorderSignature;
-  int? _lastBackgroundColor;
-
-  // Memoized creation params. `toCreationParams()` re-serializes the custom
-  // path on every call, but the result is only consumed at platform-view
-  // creation. Cache it and invalidate whenever the underlying config changes.
-  Map<String, Object?>? _cachedCreationParams;
-  LiquidGlassConfig? _cachedCreationParamsConfig;
-
-  Map<String, Object?> _creationParams() {
-    if (_cachedCreationParams == null || !identical(_cachedCreationParamsConfig, widget.config)) {
-      _cachedCreationParams = widget.config.toCreationParams();
-      _cachedCreationParamsConfig = widget.config;
-    }
-    return _cachedCreationParams!;
-  }
-
-  @override
-  void didUpdateWidget(covariant LiquidGlassContainer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncPropsToNativeIfNeeded();
-  }
-
-  @override
-  void reassemble() {
-    super.reassemble();
-    _lastEffect = null;
-    _syncPropsToNativeIfNeeded();
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    final effect = widget.config.effect.name;
-    final shape = widget.config.shape.name;
-    final cornerRadius = widget.config.cornerRadius;
-    final tint = widget.config.tint?.toARGB32();
-    final interactive = widget.config.interactive;
-    final unionId = widget.config.glassEffectUnionId;
-    final effectId = widget.config.glassEffectId;
-    final customPath = widget.config.customPath;
-    final customPathSize = widget.config.customPathSize;
-    final borderSignature = widget.config.border?.signature;
-    final backgroundColor = widget.config.backgroundColor?.toARGB32();
-
-    if (_lastEffect != effect ||
-        _lastShape != shape ||
-        _lastCornerRadius != cornerRadius ||
-        _lastTint != tint ||
-        _lastInteractive != interactive ||
-        _lastGlassEffectUnionId != unionId ||
-        _lastGlassEffectId != effectId ||
-        !listEquals(_lastCustomPath, customPath) ||
-        _lastCustomPathSize != customPathSize ||
-        _lastBorderSignature != borderSignature ||
-        _lastBackgroundColor != backgroundColor) {
-      await ch.invokeMethod('updateConfig', {...widget.config.toCreationParams(), 'animated': widget.animateChanges});
-      _lastEffect = effect;
-      _lastShape = shape;
-      _lastCornerRadius = cornerRadius;
-      _lastTint = tint;
-      _lastInteractive = interactive;
-      _lastGlassEffectUnionId = unionId;
-      _lastGlassEffectId = effectId;
-      _lastCustomPath = customPath;
-      _lastCustomPathSize = customPathSize;
-      _lastBorderSignature = borderSignature;
-      _lastBackgroundColor = backgroundColor;
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-container-view/$viewId');
-    _nativeChannel = channel;
-    _lastEffect = widget.config.effect.name;
-    _lastShape = widget.config.shape.name;
-    _lastCornerRadius = widget.config.cornerRadius;
-    _lastTint = widget.config.tint?.toARGB32();
-    _lastInteractive = widget.config.interactive;
-    _lastGlassEffectUnionId = widget.config.glassEffectUnionId;
-    _lastGlassEffectId = widget.config.glassEffectId;
-    _lastCustomPath = widget.config.customPath;
-    _lastCustomPathSize = widget.config.customPathSize;
-    _lastBorderSignature = widget.config.border?.signature;
-    _lastBackgroundColor = widget.config.backgroundColor?.toARGB32();
-    syncGlassRouteVisibility();
-  }
-
-  @override
-  void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _layer = NativeLiquidGlassUtils.supportsLiquidGlass ? LiquidGlassLayerScope.maybeOf(context) : null;
   }
 
   @override
   Widget build(BuildContext context) {
+    // The child sits in a Stack in every case so that it gets the same (loose)
+    // constraints with and without glass.
+    final Widget content;
     if (!NativeLiquidGlassUtils.supportsLiquidGlass) {
-      return const SizedBox();
-    }
-
-    final nativeView = UiKitView(
-      viewType: 'liquid-glass-container-view',
-      creationParams: _creationParams(),
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _onPlatformViewCreated,
-    );
-
-    Widget content = SizedBox(
-      width: widget.width,
-      height: widget.height,
-      child: Stack(
+      content = Stack(children: [widget.child]);
+    } else if (_layer case final layer?) {
+      content = LiquidGlassLayerSlot(
+        key: _slotKey,
+        layer: layer,
+        config: widget.config,
+        animateChanges: widget.animateChanges,
+        child: Stack(children: [widget.child]),
+      );
+    } else {
+      content = Stack(
         children: [
-          Positioned.fill(child: IgnorePointer(child: nativeView)),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: _StandaloneGlass(
+                key: _standaloneKey,
+                config: widget.config,
+                animateChanges: widget.animateChanges,
+              ),
+            ),
+          ),
           widget.child,
         ],
-      ),
-    );
-
-    // Tap handling — children get priority via the default gesture arena.
-    // Press feedback is entirely native: `setPressed` forwards the two
-    // edge events (down, up/cancel) via method channel, and SwiftUI
-    // runs the scale spring via `withAnimation`. Zero per-frame Flutter
-    // work, no transform applied to the `UiKitView` per frame.
-    if (widget.onTap != null) {
-      content = GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTapDown: (_) => _setPressed(true),
-        onTapUp: (_) {
-          _setPressed(false);
-          widget.onTap?.call();
-        },
-        onTapCancel: () => _setPressed(false),
-        child: content,
       );
     }
 
-    return content;
+    final box = SizedBox(width: widget.width, height: widget.height, child: content);
+    if (widget.onTap == null) return box;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      onTap: widget.onTap,
+      child: box,
+    );
   }
 
+  /// Only the two edges of a press cross the channel; Core Animation runs the
+  /// spring.
   void _setPressed(bool pressed) {
     if (!widget.config.interactive) return;
-    _nativeChannel?.invokeMethod('setPressed', {'pressed': pressed});
+    if (_layer case final layer?) {
+      layer.setPressed(_slotKey.currentContext?.findRenderObject(), pressed);
+    } else {
+      _standaloneKey.currentState?.sendToNative('setPressed', {'pressed': pressed});
+    }
   }
+}
+
+/// The native view of a container that is not part of a [LiquidGlassLayer].
+class _StandaloneGlass extends StatefulWidget {
+  const _StandaloneGlass({super.key, required this.config, required this.animateChanges});
+
+  final LiquidGlassConfig config;
+  final bool animateChanges;
+
+  @override
+  State<_StandaloneGlass> createState() => _StandaloneGlassState();
+}
+
+class _StandaloneGlassState extends State<_StandaloneGlass> with LiquidGlassRouteSuppression, NativeGlassView {
+  @override
+  String get viewType => 'liquid-glass-container-view';
+
+  @override
+  NativeGlassProps get nativeProps => {'updateConfig': _params};
+
+  // Serializing a custom path is the one part of this that is not trivial, and
+  // configs are usually const, so keep the result per config instance.
+  late LiquidGlassConfig _paramsConfig = widget.config;
+  late Map<String, Object?> _cachedParams = _serialize();
+
+  Map<String, Object?> get _params {
+    if (!identical(_paramsConfig, widget.config) || _cachedParams['animated'] != widget.animateChanges) {
+      _paramsConfig = widget.config;
+      _cachedParams = _serialize();
+    }
+    return _cachedParams;
+  }
+
+  Map<String, Object?> _serialize() => {...widget.config.toCreationParams(), 'animated': widget.animateChanges};
+
+  @override
+  Widget build(BuildContext context) => buildNativeView();
 }

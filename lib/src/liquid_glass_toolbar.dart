@@ -1,23 +1,13 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'shares/liquid_glass_border.dart';
 import 'shares/liquid_glass_icon.dart';
-import 'utils/native_liquid_glass_utils.dart';
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_icons.dart';
+import 'utils/native_glass_view.dart';
+import 'utils/native_liquid_glass_utils.dart';
 import 'utils/text_style_utils.dart';
-
-/// Tap-only gesture claim for the native toolbar's `UiKitView`.
-///
-/// Matches the pattern used by the other interactive native widgets:
-/// joining the gesture arena for taps ensures full down→up sequences
-/// reach the SwiftUI buttons instead of getting delayed or cancelled
-/// by Flutter's default lazy-forwarding for platform views.
-final Set<Factory<OneSequenceGestureRecognizer>> _toolbarGestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
-  Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
-};
 
 /// A toolbar item.
 class LiquidGlassToolbarItem {
@@ -106,9 +96,10 @@ class LiquidGlassToolbarSpacer extends LiquidGlassToolbarItem {
 /// SF Symbol weight for toolbar icons.
 enum LiquidGlassToolbarIconWeight { ultraLight, thin, light, regular, medium, semibold, bold, heavy, black }
 
-/// A native iOS toolbar (UIToolbar) with Liquid Glass effects on iOS 26+.
+/// A bar of glass capsules with buttons in them.
 ///
-/// On non-iOS platforms, falls back to a [BottomAppBar].
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own bar.
 class LiquidGlassToolbar extends StatefulWidget {
   /// Toolbar items.
   final List<LiquidGlassToolbarItem> items;
@@ -117,14 +108,6 @@ class LiquidGlassToolbar extends StatefulWidget {
   final ValueChanged<String>? onItemTapped;
 
   /// Height of the toolbar's glass bar. Defaults to 44.
-  ///
-  /// On iOS 26+ the bar is rendered as a SwiftUI `HStack` with
-  /// `.glassEffect(.regular, in: Capsule())` and actually resizes to this
-  /// height — bar-button items stay vertically centered inside it.
-  ///
-  /// On iOS 15–25 the plugin falls back to `UIToolbar`, which locks its
-  /// visible bar to the system-intrinsic 44pt regardless of this value
-  /// (extra space becomes transparent padding below the bar).
   final double height;
 
   /// Optional explicit width for the toolbar.
@@ -146,11 +129,6 @@ class LiquidGlassToolbar extends StatefulWidget {
   /// * `double.infinity` — the toolbar fills its parent's width
   ///   (forces fill-parent even without a flex spacer).
   final double? width;
-
-  /// Optional bottom shadow/separator color.
-  ///
-  /// Set to transparent to remove the separator line.
-  final Color? shadowColor;
 
   /// Default SF Symbol weight for all toolbar items.
   ///
@@ -205,7 +183,6 @@ class LiquidGlassToolbar extends StatefulWidget {
     this.onItemTapped,
     this.height = 44,
     this.width,
-    this.shadowColor,
     this.iconWeight = LiquidGlassToolbarIconWeight.regular,
     this.labelTextStyle,
     this.itemSpacing = 8,
@@ -217,165 +194,45 @@ class LiquidGlassToolbar extends StatefulWidget {
   State<LiquidGlassToolbar> createState() => _LiquidGlassToolbarState();
 }
 
-class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
-  @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  int? _lastConfigHash;
-  List<NativeLiquidGlassIconPayload>? _itemPayloads;
-  int _nativePayloadRequestId = 0;
-  int _itemsSignature = 0;
-  int _payloadsGeneration = 0;
+class _LiquidGlassToolbarState extends State<LiquidGlassToolbar>
+    with LiquidGlassRouteSuppression, NativeGlassView, NativeGlassIcons {
   int? _estimateCacheKey;
   double? _cachedEstimate;
-  Map<String, Object?>? _cachedCreationParams;
-  int? _creationParamsCacheKey;
 
   @override
-  void initState() {
-    super.initState();
-    _itemsSignature = _computeItemsSignature();
-    _prepareIconPayloads();
-  }
+  String get viewType => 'liquid-glass-toolbar-view';
 
   @override
-  void reassemble() {
-    super.reassemble();
-    clearNativeLiquidGlassIconCaches();
-    _estimateCacheKey = null;
-    _cachedEstimate = null;
-    _cachedCreationParams = null;
-    _creationParamsCacheKey = null;
-    _lastConfigHash = null;
-    _prepareIconPayloads();
-  }
+  Iterable<NativeLiquidGlassIcon?> get icons => widget.items.map((item) => item.icon);
 
   @override
-  void didUpdateWidget(covariant LiquidGlassToolbar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final newSignature = _computeItemsSignature();
-    if (newSignature != _itemsSignature) {
-      _itemsSignature = newSignature;
-      _prepareIconPayloads();
-    } else {
-      _syncPropsToNativeIfNeeded();
-    }
-  }
-
-  int _computeItemsSignature() {
-    return Object.hashAll(widget.items.map((i) => Object.hash(i.id, i.icon?.nativeSignature)));
-  }
-
-  Future<void> _prepareIconPayloads() async {
-    final requestId = ++_nativePayloadRequestId;
-    final payloads = await Future.wait(widget.items.map((item) => resolveIconPayload(item.icon)));
-    if (!mounted || requestId != _nativePayloadRequestId) return;
-    setState(() {
-      _itemPayloads = payloads;
-      // Bump the generation so `_computeConfigHash` and the cached
-      // params key both invalidate automatically — no need to null
-      // `_lastConfigHash` manually.
-      _payloadsGeneration++;
-    });
-    _syncPropsToNativeIfNeeded();
-  }
-
-  int _computeConfigHash() {
-    return Object.hashAll([
-      widget.items.length,
-      Object.hashAll(
-        widget.items.map(
-          (i) => Object.hash(i.id, i.enabled, i.icon?.nativeSignature, i.label, i.tintColor?.toARGB32(), i.iconSize),
-        ),
-      ),
-      widget.shadowColor?.toARGB32(),
-      widget.iconWeight,
-      textStyleSignature(widget.labelTextStyle),
-      widget.itemSpacing,
-      widget.padding,
-      widget.border?.signature,
-      _payloadsGeneration,
-    ]);
-  }
-
-  int _computeSyncHash(EdgeInsets padding) {
-    // Resolved `EdgeInsets` carries the text-direction component of the
-    // geometry, so including it in the key handles RTL flips too.
-    return Object.hash(_computeConfigHash(), padding);
-  }
-
-  Map<String, Object?> _creationParamsCached(EdgeInsets padding) {
-    final key = _computeSyncHash(padding);
-    final cached = _cachedCreationParams;
-    if (_creationParamsCacheKey == key && cached != null) {
-      return cached;
-    }
-    final params = _buildCreationParams(padding);
-    _creationParamsCacheKey = key;
-    _cachedCreationParams = params;
-    return params;
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    final textDirection = mounted ? (Directionality.maybeOf(context) ?? TextDirection.ltr) : TextDirection.ltr;
-    final padding = widget.padding.resolve(textDirection);
-    final hash = _computeSyncHash(padding);
-    if (_lastConfigHash != hash) {
-      await ch.invokeMethod('updateToolbar', _creationParamsCached(padding));
-      _lastConfigHash = hash;
-    }
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (!mounted) return;
-    if (call.method == 'itemTapped') {
-      final id = call.arguments as String;
-      widget.onItemTapped?.call(id);
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-toolbar-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    // Native just received the cached creationParams, so seed
-    // `_lastConfigHash` to skip a redundant `updateToolbar` round-trip
-    // on the common case. If props drifted between build and this
-    // callback (e.g. a late payload resolved) the hash will differ and
-    // `_syncPropsToNativeIfNeeded` still pushes the delta.
-    _lastConfigHash = _creationParamsCacheKey;
-    _syncPropsToNativeIfNeeded();
-    syncGlassRouteVisibility();
-  }
-
-  @override
-  void dispose() {
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  Map<String, Object?> _buildCreationParams([EdgeInsets? resolvedPadding]) {
-    final payloads = _itemPayloads;
-    final padding = resolvedPadding ?? EdgeInsets.zero;
-    return <String, Object?>{
-      'items': [
-        for (var i = 0; i < widget.items.length; i++)
-          widget.items[i].toMap(payloads != null && i < payloads.length ? payloads[i] : null),
-      ],
-      if (widget.shadowColor != null) 'shadowColor': widget.shadowColor!.toARGB32(),
-      'iconWeight': widget.iconWeight.name,
-      'labelStyle': textStylePayload(widget.labelTextStyle),
-      'itemSpacing': widget.itemSpacing,
-      'paddingTop': padding.top,
-      'paddingBottom': padding.bottom,
-      'paddingLeft': padding.left,
-      'paddingRight': padding.right,
-      if (widget.border != null) ...widget.border!.toMap(),
+  NativeGlassProps get nativeProps {
+    final padding = widget.padding.resolve(Directionality.maybeOf(context) ?? TextDirection.ltr);
+    return {
+      'updateToolbar': {
+        'items': [for (final item in widget.items) item.toMap(iconPayload(item.icon))],
+        'iconWeight': widget.iconWeight.name,
+        'labelStyle': textStylePayload(widget.labelTextStyle),
+        'itemSpacing': widget.itemSpacing,
+        'paddingTop': padding.top,
+        'paddingBottom': padding.bottom,
+        'paddingLeft': padding.left,
+        'paddingRight': padding.right,
+        ...?widget.border?.toMap(),
+      },
     };
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The padding depends on the ambient text direction.
+    syncNativeProps();
+  }
+
+  @override
+  void onNativeCall(MethodCall call) {
+    if (call.method == 'itemTapped') widget.onItemTapped?.call(call.arguments as String);
   }
 
   /// Estimates the toolbar's intrinsic width in wrap-content mode.
@@ -389,13 +246,11 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
   /// here — there's no leftover room to distribute when the toolbar
   /// hugs its content (and `width: null` + flex spacer auto-promotes
   /// to fill-parent anyway, so the estimator isn't used in that case).
-  double _estimateToolbarWidth(BuildContext context, EdgeInsets resolvedPadding) {
-    final labelTextDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+  double _estimateToolbarWidth(EdgeInsets resolvedPadding) {
     final cacheKey = Object.hashAll([
       textStyleSignature(widget.labelTextStyle),
       widget.itemSpacing,
       resolvedPadding.horizontal,
-      labelTextDirection,
       for (final item in widget.items)
         if (item is LiquidGlassToolbarSpacer)
           Object.hash('spacer', item.flexible, item.width)
@@ -440,18 +295,19 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
       // Button item: SwiftUI renders `itemContent`.padding(.horizontal,
       // itemSpacing / 2), so each item contributes `content + itemSpacing`.
       double contentWidth = 0;
-      final iconSize = item.iconSize ?? 20;
+      final iconSize = item.iconSize ?? (item.icon?.isSfSymbol ?? true ? 20 : 24);
       final hasIcon = item.icon != null;
       final hasLabel = (item.label?.isNotEmpty ?? false);
       if (hasIcon) contentWidth += iconSize;
-      if (hasLabel) {
+      // With an icon the label is only read by VoiceOver.
+      if (hasLabel && !hasIcon) {
         final painter = TextPainter(
           text: TextSpan(
             text: item.label,
             style: TextStyle(fontSize: labelFontSize, fontWeight: labelFontWeight),
           ),
           maxLines: 1,
-          textDirection: labelTextDirection,
+          textDirection: TextDirection.ltr,
         )..layout();
         contentWidth += painter.width;
         painter.dispose();
@@ -484,51 +340,17 @@ class _LiquidGlassToolbarState extends State<LiquidGlassToolbar> with LiquidGlas
 
   @override
   Widget build(BuildContext context) {
-    if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      // `widget.height` maps 1:1 to the visible glass bar height — no
-      // implicit outer margin. `widget.padding` is applied *inside*
-      // each capsule on the iOS side (grows each glass pill), so it
-      // shows up in the width estimate but doesn't affect the outer
-      // widget's height or add any extra margin.
-      //
-      // Width resolution:
-      //   * `widget.width` set                      → use it verbatim
-      //   * `widget.width` null + has flex spacer   → fill parent (so the
-      //                                                 spacer can
-      //                                                 distribute)
-      //   * `widget.width` null + no flex spacer    → wrap content
-      //                                                 (estimate)
-      final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
-      final padding = widget.padding.resolve(textDirection);
-      final fillParent = widget.width == null ? _hasFlexibleSpacer : !widget.width!.isFinite;
-      final resolvedWidth =
-          widget.width ?? (_hasFlexibleSpacer ? double.infinity : _estimateToolbarWidth(context, padding));
-
-      Widget result = SizedBox(
-        width: resolvedWidth,
-        height: widget.height,
-        child: UiKitView(
-          viewType: 'liquid-glass-toolbar-view',
-          creationParams: _creationParamsCached(padding),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: _toolbarGestureRecognizers,
-        ),
-      );
-      // Wrap-content mode needs to shrink below a tight-horizontal
-      // parent's constraint (e.g. inside `Column(crossAxisAlignment:
-      // .stretch)` or a `Padding` inside one). `UnconstrainedBox`
-      // releases the horizontal constraint so the widget can actually
-      // be its estimated content width; vertical stays constrained so
-      // the supplied `height` is honored. Centered alignment matches
-      // Apple's iOS 26 floating-toolbar visual (toolbars sit centered,
-      // not leading-aligned).
-      if (widget.width == null && !fillParent) {
-        result = UnconstrainedBox(constrainedAxis: Axis.vertical, alignment: Alignment.center, child: result);
-      }
-      return result;
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    final view = buildNativeView(gestureRecognizers: NativeGlassGestures.tap);
+    if (widget.width != null || _hasFlexibleSpacer) {
+      return SizedBox(width: widget.width ?? double.infinity, height: widget.height, child: view);
     }
-
-    return const SizedBox();
+    // Hug the items, centered like the system's floating toolbars, even inside a
+    // parent that stretches its children.
+    final padding = widget.padding.resolve(Directionality.maybeOf(context) ?? TextDirection.ltr);
+    return UnconstrainedBox(
+      constrainedAxis: Axis.vertical,
+      child: SizedBox(width: _estimateToolbarWidth(padding), height: widget.height, child: view),
+    );
   }
 }

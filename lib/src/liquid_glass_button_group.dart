@@ -1,22 +1,13 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'liquid_glass_button.dart' show LiquidGlassImagePlacement, LiquidGlassButtonStyle;
 import 'shares/liquid_glass_icon.dart';
-import 'utils/native_liquid_glass_utils.dart';
 import 'utils/liquid_glass_route_suppression.dart';
+import 'utils/native_glass_icons.dart';
+import 'utils/native_glass_view.dart';
+import 'utils/native_liquid_glass_utils.dart';
 import 'utils/text_style_utils.dart';
-
-/// Tap gesture claim for the native button-group's `UiKitView`.
-///
-/// Each button's tap fires `onPressed` on the owning `LiquidGlassButtonData`;
-/// declaring the recognizer up-front keeps Flutter's lazy forwarding from
-/// buffering/cancelling the touch mid-press (same symptom we saw on the
-/// standalone button — glass effect scaled up and never returned).
-final Set<Factory<OneSequenceGestureRecognizer>> _buttonGroupGestureRecognizers =
-    <Factory<OneSequenceGestureRecognizer>>{Factory<TapGestureRecognizer>(() => TapGestureRecognizer())};
 
 /// Data model for a button inside [LiquidGlassButtonGroup].
 ///
@@ -32,6 +23,10 @@ class LiquidGlassButtonData {
   /// On iOS, SF Symbols are rendered natively. [IconData] and asset icons are
   /// rasterized to PNG and sent to the native platform view.
   final NativeLiquidGlassIcon? icon;
+
+  /// What VoiceOver calls the button. Defaults to [label]; set it for icon-only
+  /// buttons.
+  final String? semanticLabel;
 
   /// Callback when the button is pressed.
   final VoidCallback? onPressed;
@@ -121,6 +116,7 @@ class LiquidGlassButtonData {
   const LiquidGlassButtonData({
     this.label,
     this.icon,
+    this.semanticLabel,
     this.onPressed,
     this.enabled = true,
     this.iconSize = 18,
@@ -149,11 +145,14 @@ class LiquidGlassButtonData {
   });
 }
 
-/// A group of buttons rendered together with unified Liquid Glass blending.
+/// Buttons drawn together in **one** native view, with glass that blends where
+/// they come close to each other.
 ///
-/// On iOS 26+, all buttons are rendered inside a single native platform view
-/// with a shared glass effect union. On other platforms, buttons are rendered
-/// as a Flutter [Row] or [Column] of [FilledButton] widgets.
+/// Prefer this over a [Row] of [LiquidGlassButton]s: one native view instead of
+/// one per button.
+///
+/// Renders nothing below iOS 26 and on other platforms; branch on
+/// [NativeLiquidGlassUtils.supportsLiquidGlass] to supply your own buttons.
 class LiquidGlassButtonGroup extends StatefulWidget {
   /// Button data models.
   final List<LiquidGlassButtonData> buttons;
@@ -179,276 +178,92 @@ class LiquidGlassButtonGroup extends StatefulWidget {
   State<LiquidGlassButtonGroup> createState() => _LiquidGlassButtonGroupState();
 }
 
-class _LiquidGlassButtonGroupState extends State<LiquidGlassButtonGroup> with LiquidGlassRouteSuppression {
-  MethodChannel? _nativeChannel;
-  @override
-  MethodChannel? get suppressionChannel => _nativeChannel;
-  final Map<int, NativeLiquidGlassIconPayload> _iconPayloads = {};
-  int _payloadRequestId = 0;
-  bool _payloadsResolved = false;
-  int _hotReloadEpoch = 0;
-  int _payloadsGeneration = 0;
+class _LiquidGlassButtonGroupState extends State<LiquidGlassButtonGroup>
+    with LiquidGlassRouteSuppression, NativeGlassView, NativeGlassIcons {
   double? _nativeHeight;
-  int? _lastButtonsHash;
-  int _iconSignature = 0;
-  Map<String, Object?>? _cachedCreationParams;
-  int? _creationParamsCacheKey;
 
   @override
-  void initState() {
-    super.initState();
-    _iconSignature = _computeIconSignature();
-    _preparePayloads();
-  }
+  String get viewType => 'liquid-glass-button-group-view';
 
   @override
-  void didUpdateWidget(covariant LiquidGlassButtonGroup oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final newIconSignature = _computeIconSignature();
-    if (newIconSignature != _iconSignature) {
-      _iconSignature = newIconSignature;
-      _preparePayloads();
-    } else {
-      _syncPropsToNativeIfNeeded();
-    }
-  }
-
-  int _computeIconSignature() {
-    return Object.hashAll(widget.buttons.map((b) => b.icon?.nativeSignature ?? 0));
-  }
+  Iterable<NativeLiquidGlassIcon?> get icons => widget.buttons.map((button) => button.icon);
 
   @override
-  void reassemble() {
-    super.reassemble();
-    _iconPayloads.clear();
-    clearNativeLiquidGlassIconCaches();
-    _preparePayloads();
-    if (mounted) {
-      setState(() {
-        _hotReloadEpoch++;
-        _nativeHeight = null;
-        _lastButtonsHash = null;
-        _cachedCreationParams = null;
-        _creationParamsCacheKey = null;
-      });
-    }
-  }
-
-  bool get _needsPayloads {
-    return widget.buttons.any((b) => b.icon != null && !b.icon!.isSfSymbol);
-  }
-
-  Future<void> _preparePayloads() async {
-    final requestId = ++_payloadRequestId;
-
-    if (mounted && _needsPayloads) {
-      setState(() {
-        _payloadsResolved = false;
-      });
-    }
-
-    final payloads = await Future.wait(widget.buttons.map((b) => resolveIconPayload(b.icon)));
-
-    if (!mounted || requestId != _payloadRequestId) return;
-
-    // Rebuild from scratch so stale higher indices from a previously longer
-    // button list don't linger when the list shrinks.
-    _iconPayloads.clear();
-    for (var i = 0; i < payloads.length; i++) {
-      _iconPayloads[i] = payloads[i];
-    }
-
-    setState(() {
-      _payloadsResolved = true;
-      // Bumping the generation invalidates `_computeButtonsHash` and the
-      // cached creationParams map in one step — no need to null
-      // `_lastButtonsHash` manually.
-      _payloadsGeneration++;
-    });
-    _syncPropsToNativeIfNeeded();
-  }
-
-  Future<void> _syncPropsToNativeIfNeeded() async {
-    final ch = _nativeChannel;
-    if (ch == null) return;
-
-    final hash = _computeButtonsHash();
-    if (_lastButtonsHash != hash) {
-      await ch.invokeMethod('updateButtons', _creationParamsCached());
-      _lastButtonsHash = hash;
-      _requestIntrinsicSize();
-    }
-  }
-
-  int _computeButtonsHash() {
-    return Object.hash(
-      widget.buttons.length,
-      widget.axis,
-      widget.spacing,
-      widget.spacingForGlass,
-      Object.hashAll(
-        widget.buttons.map(
-          (b) => Object.hashAll([
-            b.label,
-            b.icon?.nativeSignature,
-            b.enabled,
-            b.iconSize,
-            b.iconColor?.toARGB32(),
-            b.tint?.toARGB32(),
-            b.badgeValue,
-            b.showBadge,
-            b.badgeColor?.toARGB32(),
-            b.badgeTextColor?.toARGB32(),
-            b.badgeSize,
-            textStyleSignature(b.labelTextStyle),
-            b.foregroundColor?.toARGB32(),
-            b.labelColor?.toARGB32(),
-            b.imagePlacement,
-            b.imagePadding,
-            b.borderRadius,
-            b.padding,
-            b.width,
-            b.height,
-            b.style,
-            b.interactive,
-            b.interaction,
-            b.maxLines,
-            b.glassEffectUnionId,
-            b.glassEffectId,
-          ]),
-        ),
-      ),
-      _hotReloadEpoch,
-      _payloadsGeneration,
-    );
-  }
-
-  Map<String, Object?> _creationParamsCached() {
-    final key = _computeButtonsHash();
-    final cached = _cachedCreationParams;
-    if (_creationParamsCacheKey == key && cached != null) {
-      return cached;
-    }
-    final params = _buildCreationParams();
-    _creationParamsCacheKey = key;
-    _cachedCreationParams = params;
-    return params;
-  }
-
-  Future<void> _handleNativeMethodCall(MethodCall call) async {
-    if (call.method == 'onButtonPressed') {
-      final index = call.arguments as int?;
-      if (index != null && index >= 0 && index < widget.buttons.length) {
-        widget.buttons[index].onPressed?.call();
-      }
-    }
-  }
-
-  void _onPlatformViewCreated(int viewId) {
-    _nativeChannel?.setMethodCallHandler(null);
-    final channel = MethodChannel('liquid-glass-button-group-view/$viewId');
-    channel.setMethodCallHandler(_handleNativeMethodCall);
-    _nativeChannel = channel;
-    // Native just received the cached creationParams; seed `_lastButtonsHash`
-    // with the same key so `_syncPropsToNativeIfNeeded` skips a redundant
-    // `updateButtons` round-trip in the common case. If props drifted
-    // between build and this callback (e.g. a late payload resolved) the
-    // hash will differ and we still push the delta.
-    _lastButtonsHash = _creationParamsCacheKey;
-    _syncPropsToNativeIfNeeded();
-    Future.delayed(const Duration(milliseconds: 10), _requestIntrinsicSize);
-    syncGlassRouteVisibility();
-  }
-
-  @override
-  void dispose() {
-    _payloadRequestId++;
-    _nativeChannel?.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  Future<void> _requestIntrinsicSize() async {
-    final ch = _nativeChannel;
-    if (ch == null || !mounted) return;
-    try {
-      final size = await ch.invokeMethod<Map<Object?, Object?>>('getIntrinsicSize');
-      final h = (size?['height'] as num?)?.toDouble();
-      if (mounted && h != null && h > 0) setState(() => _nativeHeight = h);
-    } catch (_) {}
-  }
-
-  List<Map<String, Object?>> _buildButtonParams() {
-    return List.generate(widget.buttons.length, (i) {
-      final b = widget.buttons[i];
-      final iconMap = b.icon?.toNativeMap(_iconPayloads[i]) ?? <String, Object?>{};
-      final p = b.padding;
-      return <String, Object?>{
-        'label': b.label,
-        ...iconMap,
-        'enabled': b.enabled,
-        'iconOnly': b.label == null,
-        'iconSize': b.iconSize,
-        'iconColor': b.iconColor?.toARGB32(),
-        'foregroundColor': b.foregroundColor?.toARGB32(),
-        'labelStyle': textStylePayload(b.labelTextStyle),
-        'tint': b.tint?.toARGB32(),
-        'labelColor': b.labelColor?.toARGB32(),
-        'badgeValue': b.badgeValue,
-        'showBadge': b.showBadge || b.badgeValue != null,
-        if (b.badgeColor != null) 'badgeColor': b.badgeColor!.toARGB32(),
-        if (b.badgeTextColor != null) 'badgeTextColor': b.badgeTextColor!.toARGB32(),
-        if (b.badgeSize != null) 'badgeSize': b.badgeSize,
-        'imagePlacement': b.imagePlacement.name,
-        'imagePadding': b.imagePadding,
-        if (b.borderRadius != null) 'borderRadius': b.borderRadius,
-        if (p != null) ...{
-          'paddingTop': p.top,
-          'paddingBottom': p.bottom,
-          'paddingLeft': p.left,
-          'paddingRight': p.right,
-        },
-        if (b.width != null) 'width': b.width,
-        if (b.height != null) 'height': b.height,
-        'style': b.style.name,
-        'interactive': b.interactive,
-        'interaction': b.interaction,
-        if (b.maxLines != null) 'maxLines': b.maxLines,
-        if (b.glassEffectUnionId != null) 'glassEffectUnionId': b.glassEffectUnionId,
-        if (b.glassEffectId != null) 'glassEffectId': b.glassEffectId,
-      };
-    });
-  }
-
-  Map<String, Object?> _buildCreationParams() {
-    return <String, Object?>{
-      'buttons': _buildButtonParams(),
-      'axis': widget.axis == Axis.horizontal ? 'horizontal' : 'vertical',
+  NativeGlassProps get nativeProps => {
+    'updateButtons': {
+      'buttons': [for (final button in widget.buttons) _buttonParams(button)],
+      'axis': widget.axis.name,
       'spacing': widget.spacing,
       'spacingForGlass': widget.spacingForGlass,
+    },
+  };
+
+  Map<String, Object?> _buttonParams(LiquidGlassButtonData button) {
+    final padding = button.padding;
+    return {
+      'title': button.label,
+      'semanticLabel': button.semanticLabel,
+      ...?button.icon?.toNativeMap(iconPayload(button.icon)),
+      'enabled': button.enabled,
+      'iconOnly': button.label == null,
+      'iconSize': button.iconSize,
+      'iconColor': button.iconColor?.toARGB32(),
+      'foregroundColor': button.foregroundColor?.toARGB32(),
+      'labelColor': button.labelColor?.toARGB32(),
+      'labelStyle': textStylePayload(button.labelTextStyle),
+      'tint': button.tint?.toARGB32(),
+      'badgeValue': button.badgeValue,
+      'showBadge': button.showBadge || button.badgeValue != null,
+      'badgeColor': button.badgeColor?.toARGB32(),
+      'badgeTextColor': button.badgeTextColor?.toARGB32(),
+      'badgeSize': button.badgeSize,
+      'imagePlacement': button.imagePlacement.name,
+      'imagePadding': button.imagePadding,
+      'borderRadius': button.borderRadius,
+      if (padding != null) ...{
+        'paddingTop': padding.top,
+        'paddingBottom': padding.bottom,
+        'paddingLeft': padding.left,
+        'paddingRight': padding.right,
+      },
+      'width': button.width,
+      'height': button.height,
+      'buttonStyle': button.style.name,
+      'interactive': button.interactive,
+      'interaction': button.interaction,
+      'maxLines': button.maxLines,
+      'glassEffectUnionId': button.glassEffectUnionId,
+      'glassEffectId': button.glassEffectId,
     };
   }
 
   @override
+  void onNativeViewCreated(MethodChannel channel) => _measure('getIntrinsicSize');
+
+  /// `updateButtons` replies with the group's new size.
+  @override
+  void sendToNative(String method, Map<String, Object?> args) => _measure(method, args);
+
+  Future<void> _measure(String method, [Map<String, Object?>? args]) async {
+    final size = await nativeChannel.call<Map<Object?, Object?>>(method, args);
+    final height = (size?['height'] as num?)?.toDouble();
+    if (!mounted || height == null || height <= 0 || height == _nativeHeight) return;
+    setState(() => _nativeHeight = height);
+  }
+
+  @override
+  void onNativeCall(MethodCall call) {
+    if (call.method != 'onButtonPressed') return;
+    final index = call.arguments as int;
+    if (index < widget.buttons.length) widget.buttons[index].onPressed?.call();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final payloadReady = !_needsPayloads || _payloadsResolved;
-
-    if (NativeLiquidGlassUtils.supportsLiquidGlass) {
-      if (!payloadReady) {
-        return const SizedBox.shrink();
-      }
-
-      return SizedBox(
-        height: _nativeHeight ?? 56,
-        child: UiKitView(
-          viewType: 'liquid-glass-button-group-view',
-          creationParams: _creationParamsCached(),
-          creationParamsCodec: const StandardMessageCodec(),
-          onPlatformViewCreated: _onPlatformViewCreated,
-          gestureRecognizers: _buttonGroupGestureRecognizers,
-        ),
-      );
-    }
-
-    return const SizedBox();
+    if (!NativeLiquidGlassUtils.supportsLiquidGlass) return const SizedBox();
+    return SizedBox(
+      height: _nativeHeight ?? 56,
+      child: buildNativeView(gestureRecognizers: NativeGlassGestures.tap),
+    );
   }
 }

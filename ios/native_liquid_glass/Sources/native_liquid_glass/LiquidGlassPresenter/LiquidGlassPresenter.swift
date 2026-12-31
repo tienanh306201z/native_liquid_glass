@@ -1,322 +1,236 @@
 import Flutter
 import UIKit
 
-/// Shared singleton that handles modal presentation (sheets, alerts, popovers)
-/// via a single plugin-level method channel.
+/// Presents sheets, alerts and popovers for the Dart `LiquidGlassSheet`,
+/// `LiquidGlassAlert` and `LiquidGlassPopover` classes over one plugin-level
+/// channel.
+@available(iOS 26.0, *)
 final class LiquidGlassPresenter: NSObject {
-  private let messenger: FlutterBinaryMessenger
-  private weak var hostViewController: UIViewController?
-  private let methodChannel: FlutterMethodChannel
-  private var presentedPopovers: [Int: UIViewController] = [:]
-  private var presentedSheets: [Int: UIViewController] = [:]
+  private let registrar: FlutterPluginRegistrar
+  private let channel: FlutterMethodChannel
+  /// Presented sheets and popovers by request id.
+  private var presented: [Int: UIViewController] = [:]
 
-  init(messenger: FlutterBinaryMessenger, hostViewController: UIViewController?) {
-    self.messenger = messenger
-    self.hostViewController = hostViewController
-    self.methodChannel = FlutterMethodChannel(
-      name: "liquid-glass-presenter",
-      binaryMessenger: messenger
-    )
+  init(registrar: FlutterPluginRegistrar) {
+    self.registrar = registrar
+    channel = FlutterMethodChannel(name: "liquid-glass-presenter", binaryMessenger: registrar.messenger())
     super.init()
-    setupHandler()
-  }
-
-  private func findHostVC() -> UIViewController? {
-    var vc = hostViewController
-      ?? UIApplication.shared.connectedScenes
-        .compactMap({ $0 as? UIWindowScene })
-        .flatMap({ $0.windows })
-        .first(where: { $0.isKeyWindow })?
-        .rootViewController
-    // Walk to the topmost presented controller so action sheets
-    // present correctly from Flutter's view hierarchy.
-    while let presented = vc?.presentedViewController {
-      vc = presented
-    }
-    return vc
-  }
-
-  private func setupHandler() {
-    methodChannel.setMethodCallHandler { [weak self] call, result in
-      guard let self else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-
-      switch call.method {
-      case "showSheet":
-        self.handleShowSheet(call: call, result: result)
-      case "dismissSheet":
-        self.handleDismissSheet(call: call, result: result)
-      case "showAlert":
-        self.handleShowAlert(call: call, result: result)
-      case "showPopover":
-        self.handleShowPopover(call: call, result: result)
-      case "dismissPopover":
-        self.handleDismissPopover(call: call, result: result)
-      default:
-        result(FlutterMethodNotImplemented)
-      }
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call.method, LiquidGlassArguments(call.arguments), result: result)
     }
   }
 
-  // MARK: - Sheet
-
-  private func handleShowSheet(call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard let args = call.arguments as? [String: Any],
-      let id = (args["id"] as? NSNumber)?.intValue,
-      let host = findHostVC()
-    else {
-      result(FlutterError(code: "NO_HOST", message: "No host view controller", details: nil))
+  private func handle(_ method: String, _ args: LiquidGlassArguments, result: @escaping FlutterResult) {
+    guard let id = args.int("id") else {
+      return result(FlutterError(code: "BAD_ARGS", message: "Missing request id", details: nil))
+    }
+    switch method {
+    case "dismiss":
+      guard let controller = presented[id] else { return result(nil) }
+      controller.dismiss(animated: true) { [weak self] in
+        self?.didDismiss(id)
+        result(nil)
+      }
       return
+    case "showSheet", "showAlert", "showPopover":
+      break
+    default:
+      return result(FlutterMethodNotImplemented)
     }
 
-    let title = args["title"] as? String
-    let message = args["message"] as? String
-    let detentsRaw = args["detents"] as? [String] ?? ["medium", "large"]
-    let prefersGrabberVisible = (args["prefersGrabberVisible"] as? Bool) ?? true
-    let isModal = (args["isModal"] as? Bool) ?? false
-
-    let contentVC = UIViewController()
-    contentVC.view.backgroundColor = .systemBackground
-
-    // Add title/message labels if provided
-    var yOffset: CGFloat = 24
-    if let title {
-      let label = UILabel()
-      label.text = title
-      label.font = .preferredFont(forTextStyle: .headline)
-      label.translatesAutoresizingMaskIntoConstraints = false
-      contentVC.view.addSubview(label)
-      NSLayoutConstraint.activate([
-        label.topAnchor.constraint(equalTo: contentVC.view.topAnchor, constant: yOffset),
-        label.leadingAnchor.constraint(equalTo: contentVC.view.leadingAnchor, constant: 20),
-        label.trailingAnchor.constraint(equalTo: contentVC.view.trailingAnchor, constant: -20),
-      ])
-      yOffset += 36
+    guard let host = topViewController else {
+      return result(FlutterError(code: "NO_HOST", message: "No view controller to present from", details: nil))
     }
-    if let message {
-      let label = UILabel()
-      label.text = message
-      label.font = .preferredFont(forTextStyle: .body)
-      label.numberOfLines = 0
-      label.translatesAutoresizingMaskIntoConstraints = false
-      contentVC.view.addSubview(label)
-      NSLayoutConstraint.activate([
-        label.topAnchor.constraint(equalTo: contentVC.view.topAnchor, constant: yOffset),
-        label.leadingAnchor.constraint(equalTo: contentVC.view.leadingAnchor, constant: 20),
-        label.trailingAnchor.constraint(equalTo: contentVC.view.trailingAnchor, constant: -20),
-      ])
+    let controller: UIViewController
+    switch method {
+    case "showSheet": controller = makeSheet(id, args)
+    case "showAlert": controller = makeAlert(id, args, host: host)
+    default: controller = makePopover(id, args, host: host)
     }
+    host.present(controller, animated: true) { result(nil) }
+  }
 
-    if #available(iOS 15.0, *), let sheet = contentVC.sheetPresentationController {
-      var detents: [UISheetPresentationController.Detent] = []
-      for d in detentsRaw {
-        switch d {
-        case "medium": detents.append(.medium())
-        case "large": detents.append(.large())
-        default: detents.append(.medium())
+  private func didDismiss(_ id: Int) {
+    presented[id] = nil
+    channel.invokeMethod("dismissed", arguments: ["id": id])
+  }
+
+  private var topViewController: UIViewController? {
+    var controller =
+      registrar.viewController
+      ?? UIApplication.shared.connectedScenes
+        .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+        .first
+    while let next = controller?.presentedViewController, !next.isBeingDismissed { controller = next }
+    return controller
+  }
+
+  /// Reports user-driven dismissal. UIKit holds delegates weakly, so the
+  /// presented controller retains its own.
+  private func observeDismissal(of controller: UIViewController, id: Int) -> DismissalObserver {
+    let observer = DismissalObserver { [weak self] in self?.didDismiss(id) }
+    objc_setAssociatedObject(controller, &Self.observerKey, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    return observer
+  }
+
+  private static var observerKey: UInt8 = 0
+
+  // MARK: Sheet
+
+  private func makeSheet(_ id: Int, _ args: LiquidGlassArguments) -> UIViewController {
+    let controller = LiquidGlassTextViewController(
+      title: args.string("title"), message: args.string("message"), topInset: 28)
+    controller.isModalInPresentation = args.bool("isModal")
+    controller.presentationController?.delegate = observeDismissal(of: controller, id: id)
+
+    if let sheet = controller.sheetPresentationController {
+      let names = args.raw["detents"] as? [String] ?? []
+      let detents = names.map { name -> UISheetPresentationController.Detent in
+        switch name {
+        case "large": return .large()
+        case "fit":
+          return .custom(identifier: .init("fit")) { [weak controller] context in
+            min(controller?.fittingHeight ?? 0, context.maximumDetentValue)
+          }
+        default: return .medium()
         }
       }
-      sheet.detents = detents
-      sheet.prefersGrabberVisible = prefersGrabberVisible
+      sheet.detents = detents.isEmpty ? [.medium(), .large()] : detents
+      sheet.prefersGrabberVisible = args.bool("prefersGrabberVisible", default: true)
     }
-    contentVC.isModalInPresentation = isModal
-
-    // Detect user-driven dismissal (swipe-down) so the map entry is released
-    // and Dart can clean up its registry. Retain the proxy on the VC so it
-    // lives as long as the presentation does.
-    let dismissProxy = SheetDismissDelegateProxy(presenter: self, id: id)
-    contentVC.presentationController?.delegate = dismissProxy
-    objc_setAssociatedObject(
-      contentVC, &Self.sheetDelegateKey, dismissProxy, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-
-    presentedSheets[id] = contentVC
-    host.present(contentVC, animated: true) {
-      result(nil)
-    }
+    presented[id] = controller
+    return controller
   }
 
-  private static var sheetDelegateKey: UInt8 = 0
+  // MARK: Alert
 
-  fileprivate func sheetDidDismiss(id: Int) {
-    guard presentedSheets[id] != nil else { return }
-    presentedSheets.removeValue(forKey: id)
-    methodChannel.invokeMethod("sheetDismissed", arguments: ["id": id])
-  }
+  private func makeAlert(_ id: Int, _ args: LiquidGlassArguments, host: UIViewController) -> UIViewController {
+    let isActionSheet = args.int("style") == 1
+    let alert = UIAlertController(
+      title: args.string("title"), message: args.string("message"),
+      preferredStyle: isActionSheet ? .actionSheet : .alert)
 
-  private func handleDismissSheet(call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard let args = call.arguments as? [String: Any],
-      let id = (args["id"] as? NSNumber)?.intValue,
-      let vc = presentedSheets[id]
-    else {
-      result(nil)
-      return
-    }
-
-    vc.dismiss(animated: true) { [weak self] in
-      self?.presentedSheets.removeValue(forKey: id)
-      self?.methodChannel.invokeMethod("sheetDismissed", arguments: ["id": id])
-      result(nil)
-    }
-  }
-
-  // MARK: - Alert
-
-  private func handleShowAlert(call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard let args = call.arguments as? [String: Any],
-      let id = (args["id"] as? NSNumber)?.intValue,
-      let host = findHostVC()
-    else {
-      result(FlutterError(code: "NO_HOST", message: "No host view controller", details: nil))
-      return
-    }
-
-    let title = args["title"] as? String
-    let message = args["message"] as? String
-    let styleIndex = (args["style"] as? NSNumber)?.intValue ?? 0
-    let alertStyle: UIAlertController.Style = styleIndex == 1 ? .actionSheet : .alert
-    let actions = (args["actions"] as? [[String: Any]]) ?? []
-
-    let alert = UIAlertController(title: title, message: message, preferredStyle: alertStyle)
-
-    for action in actions {
-      let actionTitle = (action["title"] as? String) ?? "OK"
-      let actionId = (action["id"] as? String) ?? actionTitle
-      let isDestructive = (action["isDestructive"] as? Bool) ?? false
-      let isCancel = (action["isCancel"] as? Bool) ?? false
-
-      let style: UIAlertAction.Style
-      if isCancel {
-        style = .cancel
-      } else if isDestructive {
-        style = .destructive
-      } else {
-        style = .default
-      }
-
+    let actions = args.list("actions")
+    for action in actions.isEmpty ? [LiquidGlassArguments(["id": "ok", "title": "OK"])] : actions {
+      let title = action.string("title") ?? "OK"
+      let actionId = action.raw["id"] as? String ?? title
+      let style: UIAlertAction.Style =
+        action.bool("isCancel") ? .cancel : action.bool("isDestructive") ? .destructive : .default
       alert.addAction(
-        UIAlertAction(title: actionTitle, style: style) { [weak self] _ in
-          self?.methodChannel.invokeMethod(
-            "alertActionSelected", arguments: ["id": id, "actionId": actionId])
+        UIAlertAction(title: title, style: style) { [weak self] _ in
+          self?.channel.invokeMethod("alertActionSelected", arguments: ["id": id, "actionId": actionId])
         })
     }
 
-    // Add default OK if no actions
-    if actions.isEmpty {
-      alert.addAction(
-        UIAlertAction(title: "OK", style: .default) { [weak self] _ in
-          self?.methodChannel.invokeMethod(
-            "alertActionSelected", arguments: ["id": id, "actionId": "ok"])
-        })
-    }
-
-    // On iPad, action sheets require a popover source; fall back to center of host view.
-    if alertStyle == .actionSheet, let popover = alert.popoverPresentationController {
+    // Where action sheets are popovers they need an anchor, and a tap outside
+    // closes them without running any action.
+    if let popover = alert.popoverPresentationController {
       popover.sourceView = host.view
-      popover.sourceRect = CGRect(
-        x: host.view.bounds.midX,
-        y: host.view.bounds.midY,
-        width: 0,
-        height: 0
-      )
+      popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 0, height: 0)
       popover.permittedArrowDirections = []
+      popover.delegate = observeDismissal(of: alert, id: id)
     }
-
-    host.present(alert, animated: true) {
-      result(nil)
-    }
+    return alert
   }
 
-  // MARK: - Popover
+  // MARK: Popover
 
-  private func handleShowPopover(call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard let args = call.arguments as? [String: Any],
-      let id = (args["id"] as? NSNumber)?.intValue,
-      let host = findHostVC()
-    else {
-      result(FlutterError(code: "NO_HOST", message: "No host view controller", details: nil))
-      return
-    }
+  private func makePopover(_ id: Int, _ args: LiquidGlassArguments, host: UIViewController) -> UIViewController {
+    let controller = LiquidGlassTextViewController(
+      title: args.string("title"), message: args.string("message"), topInset: 16)
+    controller.modalPresentationStyle = .popover
+    controller.isModalInPresentation = !args.bool("barrierDismissible", default: true)
+    let width = args.positive("preferredWidth") ?? 320
+    controller.preferredContentSize = CGSize(
+      width: width, height: args.positive("preferredHeight") ?? controller.fittingHeight(forWidth: width))
 
-    let anchorX = (args["anchorX"] as? NSNumber)?.doubleValue ?? 0
-    let anchorY = (args["anchorY"] as? NSNumber)?.doubleValue ?? 0
-    let anchorWidth = (args["anchorWidth"] as? NSNumber)?.doubleValue ?? 0
-    let anchorHeight = (args["anchorHeight"] as? NSNumber)?.doubleValue ?? 0
-    let preferredWidth = (args["preferredWidth"] as? NSNumber)?.doubleValue ?? 320
-    let preferredHeight = (args["preferredHeight"] as? NSNumber)?.doubleValue ?? 200
-
-    let contentVC = UIViewController()
-    contentVC.view.backgroundColor = .systemBackground
-    contentVC.preferredContentSize = CGSize(width: preferredWidth, height: preferredHeight)
-    contentVC.modalPresentationStyle = .popover
-
-    if let popover = contentVC.popoverPresentationController {
+    if let popover = controller.popoverPresentationController {
       popover.sourceView = host.view
-      popover.sourceRect = CGRect(
-        x: anchorX, y: anchorY,
-        width: anchorWidth, height: anchorHeight
-      )
-      popover.delegate = PopoverDelegateProxy(presenter: self, id: id)
+      // Dart sends global coordinates.
+      popover.sourceRect = host.view.convert(
+        CGRect(
+          x: args.cgFloat("anchorX") ?? 0, y: args.cgFloat("anchorY") ?? 0,
+          width: args.cgFloat("anchorWidth") ?? 0, height: args.cgFloat("anchorHeight") ?? 0),
+        from: registrar.viewController?.view)
+      popover.delegate = observeDismissal(of: controller, id: id)
     }
-
-    presentedPopovers[id] = contentVC
-    host.present(contentVC, animated: true) {
-      result(nil)
-    }
-  }
-
-  private func handleDismissPopover(call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard let args = call.arguments as? [String: Any],
-      let id = (args["id"] as? NSNumber)?.intValue,
-      let vc = presentedPopovers[id]
-    else {
-      result(nil)
-      return
-    }
-
-    vc.dismiss(animated: true) { [weak self] in
-      self?.presentedPopovers.removeValue(forKey: id)
-      result(nil)
-    }
-  }
-
-  fileprivate func popoverDidDismiss(id: Int) {
-    presentedPopovers.removeValue(forKey: id)
-    methodChannel.invokeMethod("popoverDismissed", arguments: ["id": id])
+    presented[id] = controller
+    return controller
   }
 }
 
-// MARK: - Popover Delegate Proxy
+// MARK: - Text content
 
-private final class PopoverDelegateProxy: NSObject, UIPopoverPresentationControllerDelegate {
-  private weak var presenter: LiquidGlassPresenter?
-  private let id: Int
+/// A title and a message. The background stays clear so the system's glass
+/// sheet or popover material shows through.
+@available(iOS 26.0, *)
+private final class LiquidGlassTextViewController: UIViewController {
+  private let stack = UIStackView()
+  private let topInset: CGFloat
 
-  init(presenter: LiquidGlassPresenter, id: Int) {
-    self.presenter = presenter
-    self.id = id
-    super.init()
+  init(title: String?, message: String?, topInset: CGFloat) {
+    self.topInset = topInset
+    super.init(nibName: nil, bundle: nil)
+    if let title { stack.addArrangedSubview(label(title, style: .headline)) }
+    if let message { stack.addArrangedSubview(label(message, style: .body)) }
   }
 
-  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-    presenter?.popoverDidDismiss(id: id)
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .clear
+    stack.axis = .vertical
+    stack.spacing = 8
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(stack)
+    let guide = view.safeAreaLayoutGuide
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: guide.topAnchor, constant: topInset),
+      stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 20),
+      stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -20),
+    ])
+  }
+
+  var fittingHeight: CGFloat { fittingHeight(forWidth: view.bounds.width) }
+
+  func fittingHeight(forWidth width: CGFloat) -> CGFloat {
+    loadViewIfNeeded()
+    let size = stack.systemLayoutSizeFitting(
+      CGSize(width: width - 40, height: 0),
+      withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+    return size.height + topInset + 20
+  }
+
+  private func label(_ text: String, style: UIFont.TextStyle) -> UILabel {
+    let label = UILabel()
+    label.text = text
+    label.font = .preferredFont(forTextStyle: style)
+    label.adjustsFontForContentSizeCategory = true
+    label.numberOfLines = 0
+    return label
   }
 }
 
-// MARK: - Sheet Dismiss Delegate Proxy
+// MARK: - Dismissal
 
-private final class SheetDismissDelegateProxy: NSObject, UIAdaptivePresentationControllerDelegate {
-  private weak var presenter: LiquidGlassPresenter?
-  private let id: Int
+private final class DismissalObserver: NSObject, UIPopoverPresentationControllerDelegate {
+  private let onDismiss: () -> Void
 
-  init(presenter: LiquidGlassPresenter, id: Int) {
-    self.presenter = presenter
-    self.id = id
-    super.init()
+  init(onDismiss: @escaping () -> Void) {
+    self.onDismiss = onDismiss
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-    presenter?.sheetDidDismiss(id: id)
+    onDismiss()
+  }
+
+  /// Keeps popovers as popovers on iPhone, where UIKit would turn them into
+  /// full-screen sheets.
+  func adaptivePresentationStyle(
+    for controller: UIPresentationController, traitCollection: UITraitCollection
+  ) -> UIModalPresentationStyle {
+    controller is UIPopoverPresentationController ? .none : .automatic
   }
 }

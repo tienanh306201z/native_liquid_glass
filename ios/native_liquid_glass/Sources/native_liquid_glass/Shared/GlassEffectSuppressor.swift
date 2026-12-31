@@ -81,24 +81,12 @@ final class GlassEffectSuppressor {
 /// The view is hidden when *either* source says suppress, and only
 /// shown when *both* say unsuppress.
 ///
-/// Usage — add two lines to any `FlutterPlatformView`:
-/// ```
-/// private var suppressObserver: GlassSuppressObserver?
-/// // in init, after containerView is ready:
-/// suppressObserver = GlassSuppressObserver(view: containerView)
-/// ```
-///
-/// Then forward `setSuppressed` from the method channel:
-/// ```
-/// case "setSuppressed":
-///   let suppressed = (call.arguments as? [String: Any])?["suppressed"] as? Bool ?? false
-///   self.suppressObserver?.setRouteSuppressed(suppressed)
-///   result(nil)
-/// ```
+/// `LiquidGlassPlatformView` creates one per view and forwards `setSuppressed`.
 final class GlassSuppressObserver {
   private weak var targetView: UIView?
   private var isSuppressedByRoute = false
   private var isSuppressedGlobally = false
+  private var isHidden = false
 
   init(view: UIView) {
     self.targetView = view
@@ -144,6 +132,8 @@ final class GlassSuppressObserver {
 
   private func updateAlpha() {
     let shouldHide = isSuppressedByRoute || isSuppressedGlobally
+    guard shouldHide != isHidden else { return }
+    isHidden = shouldHide
     UIView.animate(withDuration: shouldHide ? 0.15 : 0.25) {
       self.targetView?.alpha = shouldHide ? 0 : 1
     }
